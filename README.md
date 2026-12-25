@@ -51,6 +51,11 @@
 <h3 align="center">下载 DSH Go</h3>
 
 <p align="center">
+  <b>注意：本仓库是 EVA Agent 二次创作版，不是 DSH Go 官方仓库。</b><br>
+  下方按钮指向原版 DSH Go 的发布页；EVA Agent 的安装包请使用本仓库的 GitHub Actions 构建或自行编译。
+</p>
+
+<p align="center">
   <b>Android、iOS、鸿蒙三端现已全部就绪！</b><br>
   在 GitHub Releases 获取各平台安装包，Android 也可通过官网加速下载。
 </p>

@@ -51,6 +51,11 @@
 <h3 align="center">Download DSH Go</h3>
 
 <p align="center">
+  <b>Note: this repository is the EVA Agent derivative, not the official DSH Go repository.</b><br>
+  The buttons below point to the original DSH Go releases; build EVA Agent with this repository's GitHub Actions or locally.
+</p>
+
+<p align="center">
   <b>Android, iOS, and HarmonyOS are all ready!</b><br>
   Get packages for all three platforms on GitHub Releases, or use go.chimneys.ai for faster Android downloads.
 </p>
