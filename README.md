@@ -10,6 +10,11 @@
   <img src="docs/assets/eva/hive-light.jpg" width="30%" alt="EVA Agent 蜂巢指挥部">
 </p>
 
+## 下载
+
+- Android arm64 安装包：[最新版 APK](https://github.com/lizhen6361396as-hash/eva-agent/releases/latest/download/eva-agent-2.1.0-arm64.apk)
+- 所有版本：[Releases](https://github.com/lizhen6361396as-hash/eva-agent/releases)
+
 ## 特点
 
 - **EVA 双 UI**：浅色 NERV 档案首页 / 深色指令终端，七段时钟与电量、明日香 & 绫波丽主题。

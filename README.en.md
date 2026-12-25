@@ -10,6 +10,11 @@ A modified DeepSeek Harness mobile client based on [ccch1mneyyy/dsh-Go](https://
   <img src="docs/assets/eva/hive-light.jpg" width="30%" alt="EVA Agent hive command center">
 </p>
 
+## Download
+
+- Android arm64 package: [latest APK](https://github.com/lizhen6361396as-hash/eva-agent/releases/latest/download/eva-agent-2.1.0-arm64.apk)
+- All versions: [Releases](https://github.com/lizhen6361396as-hash/eva-agent/releases)
+
 ## Highlights
 
 - **EVA dual UI**: light NERV archive home / dark command terminal, seven-segment clock and battery, Asuka & Rei theme.
