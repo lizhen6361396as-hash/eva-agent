@@ -1,11 +1,12 @@
 import 'dart:async';
 
-import 'package:dsh_client/dsh_client.dart' show AgentLiveSession;
+import 'package:dsh_client/dsh_client.dart' show AgentLiveSession, SessionSummary;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../eva/eva_cached_agent_sessions.dart';
 import '../../feel/feel.dart';
+import '../../state/agent_archive_state.dart';
 import '../../state/agent_known_state.dart';
 import '../../state/agent_live_state.dart';
 import '../../state/connection_state.dart';
@@ -22,6 +23,7 @@ import 'eva_agent_switch_page.dart';
 import 'eva_cadillac_cockpit.dart';
 import 'eva_memory_page.dart';
 import 'eva_nerv_home_light.dart';
+import 'eva_single_chat_scope.dart';
 import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
@@ -113,15 +115,23 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
     final connected = ref.watch(activeConnectionProvider).value != null;
-    final sessionsCount = ref.watch(sessionsProvider).value?.where((s) => s.parentSessionId == null).length ?? 0;
-    final cachedCount = ref.watch(evaCachedAgentSessionsProvider).value?.length ?? 0;
+    final sessions = ref.watch(sessionsProvider).value ?? const <SessionSummary>[];
+    final cachedAgents = ref.watch(evaCachedAgentSessionsProvider).value ?? const <EvaCachedAgentSession>[];
     final liveAgents = TickerMode.valuesOf(context).enabled
         ? (ref.watch(agentLiveProvider).value ?? const <AgentLiveSession>[])
         : const <AgentLiveSession>[];
     final knownAgents = ref.watch(knownAgentsProvider);
     final hiveModel = ref.watch(hiveProvider);
+    final agentArchive = ref.watch(agentArchiveProvider);
 
-    final totalSingleChats = sessionsCount + cachedCount + liveAgents.length;
+    // Keep in step with the `全部对话` count of `01 终端对话`.
+    final totalSingleChats = countEvaActiveSingleChats(
+      sessions: sessions,
+      liveAgents: liveAgents,
+      cachedAgents: cachedAgents,
+      hive: hiveModel,
+      archive: agentArchive,
+    );
     final runningAgy = liveAgents.where((a) => a.backendId == 'acp:agy' && a.status == 'running').length;
     final hivePending = hiveModel.rooms.where((r) => r.question != null).length;
     final coresCount = 1 + knownAgents.length;

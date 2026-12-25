@@ -26,6 +26,7 @@ import '../chat/media/media_format.dart' show chatTitleShown;
 import '../common/brief_notice.dart';
 import 'eva_combat_cores_sheet.dart';
 import 'eva_inbox_widgets.dart';
+import 'eva_single_chat_scope.dart';
 import 'eva_theme.dart';
 
 /// Unified All-Combat-Core 1v1 Single-Chat List (`01 终端对话`) matching Phone 3 of
@@ -357,39 +358,9 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         : const <AgentLiveSession>[];
     final hiveModel = ref.watch(hiveProvider);
 
-    // Collect every session belonging to a Hive room so Command Center traffic never floods 1v1 chats.
-    final hiveRoomSessionIds = <String>{};
-    void recordHiveSessionKey(String? key) {
-      if (key == null || key.isEmpty) return;
-      hiveRoomSessionIds.add(key);
-      final slash = key.indexOf('/');
-      if (slash >= 0 && slash + 1 < key.length) {
-        hiveRoomSessionIds.add(key.substring(slash + 1));
-      }
-    }
-
-    for (final device in hiveModel.devices) {
-      for (final s in device.view.sessions) {
-        if (s.room != null && s.room!.isNotEmpty) {
-          recordHiveSessionKey(s.key);
-        }
-      }
-    }
-    for (final cell in [...hiveModel.cells.values, ...hiveModel.away.values]) {
-      if (cell.room != null && cell.room!.isNotEmpty) {
-        recordHiveSessionKey(cell.session);
-      }
-    }
-
-    bool isHiveRoomConversation(String sessionId, String? rawTitle) {
-      if (hiveRoomSessionIds.contains(sessionId)) return true;
-      final t = rawTitle == null ? '' : withoutAppNotes(rawTitle).trim();
-      if (t.isEmpty) return false;
-      return t.startsWith('The person says to everybody in room/') ||
-          t.startsWith('Every task in room/') ||
-          RegExp(r'^room/[a-z0-9_-]+\s+has work nobody is doing', caseSensitive: false).hasMatch(t) ||
-          RegExp(r'^a\d+\s+from\s+.+another agent working for the same person', caseSensitive: false).hasMatch(t);
-    }
+    // Shared with the home counter so a Hive room session never counts as a 1v1 chat.
+    final hiveRoomScope = EvaHiveRoomScope(hiveModel);
+    bool isHiveRoomConversation(String sessionId, String? rawTitle) => hiveRoomScope.isRoom(sessionId, rawTitle);
 
     // Unified 1v1 Single-Chat entries ONLY (STRICTLY ZERO Hive rooms!)
     final filterId = widget.agentFilterId;
