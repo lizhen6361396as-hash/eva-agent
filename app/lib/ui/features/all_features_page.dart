@@ -12,12 +12,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_backend_state.dart' show activeAgentBackendProvider;
 import '../../state/bots_state.dart';
+import '../../state/connection_state.dart';
+import '../../state/hosts_state.dart';
 import '../../state/sessions_state.dart';
 import '../common/app_sheet.dart' show groupTitleStyle;
 import '../common/feature_tile.dart';
 import '../common/list_page_row.dart';
 import '../common/overview_card.dart';
 import '../common/tile_grid.dart';
+import '../remote/host_status.dart';
+import '../remote/remote_screen.dart';
 import '../shell/page_frame.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
@@ -77,6 +81,7 @@ class AllFeaturesPage extends ConsumerWidget {
       title: l10n.catalogAllFeatures,
       subtitle: Text(l10n.catalogAllFeaturesSubtitle),
       children: [
+        const _DshRemoteCard(),
         _ConversationCard(sessionId: sessionId, title: (title?.trim().isNotEmpty ?? false) ? title!.trim() : null),
         for (final section in all) ...[
           FeatureGroupLabel(section.title),
@@ -199,6 +204,52 @@ class FeatureTileFor extends ConsumerWidget {
               icon: Icon(AppIcons.webApp, color: scheme.onSurfaceVariant),
             ),
       onTap: onOpen,
+    );
+  }
+}
+
+/// Top entry-plug card for DSH Remote: shows live remote host link state or
+/// online relay/SSH host summary, and opens [RemoteScreen] directly.
+class _DshRemoteCard extends ConsumerWidget {
+  const _DshRemoteCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final activeHost = ref.watch(activeHostProvider);
+    final isRemote = !activeHost.isLocal;
+    final hostName = isRemote ? ref.watch(hostNameProvider(activeHost)) : null;
+    final status = isRemote ? watchHostStatus(ref, activeHost, showRelayPath: true) : null;
+    final relayAccount = ref.watch(relayAccountProvider).value;
+    final sshCount = ref.watch(hostsProvider.select((s) => s.ssh.length));
+
+    final String subtitle;
+    if (isRemote && status != null) {
+      subtitle = '${hostLabel(activeHost.kind, hostName)} · ${status.label}';
+    } else if (relayAccount != null && relayAccount.signedIn) {
+      final onlineCount = relayAccount.hosts.where((h) => h.online).length;
+      subtitle = onlineCount > 0
+          ? '$onlineCount 台远程主机在线 · 点击切换或管理'
+          : (sshCount > 0 ? '$sshCount 台 SSH 主机 · 已登录 DSH Remote' : '已登录 DSH Remote · 点击连接电脑或 SSH 主机');
+    } else if (sshCount > 0) {
+      subtitle = '$sshCount 台 SSH 主机 · 扫码配对或管理 DSH Remote';
+    } else {
+      subtitle = '${l10n.catalogRemoteSummary} · 扫码配对 / SSH';
+    }
+
+    return OverviewCard(
+      key: const ValueKey('entry-plug-dsh-remote'),
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      leading: OverviewGlyph(
+        isRemote ? hostKindIcon(activeHost.kind) : AppIcons.remoteHosts,
+        tint: isRemote ? hostKindTint(activeHost.kind) : 1,
+      ),
+      title: const Text('DSH Remote'),
+      subtitle: Text(subtitle),
+      footer: isRemote && status != null
+          ? OverviewFooter(tone: status.tone, text: '${l10n.commonRemoteHost} · ${status.label}')
+          : null,
+      onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const RemoteScreen())),
     );
   }
 }

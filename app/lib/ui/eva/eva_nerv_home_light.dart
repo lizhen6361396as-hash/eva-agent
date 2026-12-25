@@ -771,7 +771,7 @@ class _LightEntryPlugBar extends StatelessWidget {
                             SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                '插件中心與全部功能',
+                                'DSH Remote · 插件中心與全部功能',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

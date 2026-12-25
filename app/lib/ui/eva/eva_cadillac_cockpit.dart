@@ -455,7 +455,7 @@ class _EvaCadillacCockpitState extends State<EvaCadillacCockpit>
                     _CockpitActionKey(
                       number: '04',
                       title: '插入栓',
-                      subtitle: 'ENTRY PLUG // 插件中心與全部功能',
+                      subtitle: 'ENTRY PLUG // DSH Remote · 插件中心與全部功能',
                       numberColor: const Color(0xFFF6F7FA),
                       onTap: widget.onOpenPlugins,
                     ),
