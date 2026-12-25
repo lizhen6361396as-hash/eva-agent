@@ -1,0 +1,272 @@
+# EVA Agent 独立变体：基于 DSH Go 基线 + 双 UI 视觉适配。
+# 包名 io.github.ccch1mneyyy.dsh_app.eva，应用名 EVA Agent，scheme evaagent，
+# 与旧贰号机/原版并存。仅 workflow_dispatch 手动触发，只上传 artifact，
+# 不创建 Release、不安装、不覆盖旧包。优先使用仓库 release 签名 secret；
+# 若构建仓未配置 secret，则当场生成独立非 Debug 正式 release 证书（禁止回退 debug 签名）；
+# 上传前用 Android build-tools 核验包名、应用名、版本与正式签名证书。
+name: EVA Agent APK (artifact only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: eva-agent-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+  FLUTTER_VERSION: 3.47.7
+  OFFICIAL_APK: https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.0/dsh-go-2.1.0-arm64.apk
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('app/android/**/*.gradle*', 'app/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      - name: 依赖
+        working-directory: app
+        run: flutter pub get
+
+      - name: 静态分析与核心单测门禁
+        working-directory: app
+        run: |
+          set -euo pipefail
+          flutter analyze --no-fatal-infos \
+            lib/app.dart \
+            lib/eva/ \
+            lib/state/appearance_state.dart \
+            lib/state/eva_ui_state.dart \
+            lib/state/hive_state.dart \
+            lib/state/update_state.dart \
+            lib/ui/eva/ \
+            lib/ui/chat/chat_screen.dart \
+            lib/ui/chat/agent_chat_screen.dart \
+            lib/ui/chat/agent/agent_empty_state.dart \
+            lib/ui/chat/model_sheet.dart \
+            lib/ui/chat/widgets/attachments.dart \
+            lib/ui/hive/hive_page.dart \
+            lib/ui/hive/new_room_sheet.dart \
+            lib/ui/settings/antigravity_risk_guard_page.dart \
+            lib/ui/settings/appearance/appearance_page.dart \
+            lib/ui/settings/erhaoji_page.dart \
+            lib/ui/launch/launch_overlay.dart \
+            lib/ui/shell/brand_mark.dart \
+            lib/ui/shell/home_shell.dart \
+            lib/ui/shell/root_gate.dart \
+            lib/ui/theme/app_theme.dart \
+            lib/update/update_config.dart
+          flutter test \
+            test/eva/eva_pack_test.dart \
+            test/eva/eva_memory_and_router_test.dart \
+            test/update/mirror_config_test.dart \
+            test/update/update_launch_check_test.dart \
+            test/update/update_state_test.dart
+
+      - name: 取出官方 2.1.0 运行时并合入多 Agent/蜂巢桥
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! curl -fL --retry 2 --retry-delay 3 -o /tmp/official.apk "$OFFICIAL_APK"; then
+            echo "Upstream release unavailable; falling back to repository baseline runtime artifact (run 50228381031)"
+            rm -rf /tmp/runtime-apk && mkdir -p /tmp/runtime-apk
+            gh run download 50228381031 -R "${GITHUB_REPOSITORY}" -n dsh-go-antigravity-side-apk -D /tmp/runtime-apk
+            apk_src=$(find /tmp/runtime-apk -maxdepth 2 -name '*.apk' | head -n 1)
+            [[ -n "$apk_src" && -f "$apk_src" ]] || { echo "baseline runtime apk not found in artifact" >&2; exit 1; }
+            cp "$apk_src" /tmp/official.apk
+          fi
+          rm -rf /tmp/official && mkdir -p /tmp/official
+          unzip -q /tmp/official.apk -d /tmp/official 'assets/runtime/*' 'lib/arm64-v8a/*'
+          mkdir -p runtime/out/arm64-v8a/assets runtime/out/arm64-v8a/jniLibs/arm64-v8a \
+                   runtime/out-tawcroot/jniLibs/arm64-v8a
+          cp -a /tmp/official/assets/runtime runtime/out/arm64-v8a/assets/
+          for f in libproot.so libproot-loader.so libtalloc.so libandroid-shmem.so; do
+            cp -a "/tmp/official/lib/arm64-v8a/$f" runtime/out/arm64-v8a/jniLibs/arm64-v8a/
+          done
+          if [ -f /tmp/official/lib/arm64-v8a/libtawcroot.so ]; then
+            cp -a /tmp/official/lib/arm64-v8a/libtawcroot.so runtime/out-tawcroot/jniLibs/arm64-v8a/
+          fi
+          python3 tooling/patch-runtime-agents.py
+          test -f runtime/out/arm64-v8a/assets/runtime/rootfs-arm64-v8a.tar.xz
+
+      - name: 读取版本号
+        id: version
+        working-directory: app
+        run: |
+          set -euo pipefail
+          name=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
+          code=$(python3 ../tooling/build_number.py)
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "versionName=$name versionCode=$code"
+
+      - name: 写入 release 签名配置
+        id: signing
+        working-directory: app/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          store="$RUNNER_TEMP/eva-release.keystore"
+          umask 077
+          if [[ -n "${KEYSTORE_BASE64:-}" ]]; then
+            : "${STORE_PASSWORD:?missing KEYSTORE_PASSWORD}"
+            : "${KEY_ALIAS:?missing KEY_ALIAS}"
+            : "${KEY_PASSWORD:?missing KEY_PASSWORD}"
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$store"
+            sig_kind="repo-release"
+          else
+            STORE_PASSWORD=$(openssl rand -hex 16)
+            KEY_PASSWORD="$STORE_PASSWORD"
+            KEY_ALIAS="eva-agent"
+            keytool -J-Duser.language=en -genkeypair -v \
+              -keystore "$store" \
+              -storetype PKCS12 \
+              -alias "$KEY_ALIAS" \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
+              -dname "CN=EVA Agent, OU=DualUI, O=EVA, L=Tokyo3, C=JP" > /dev/null
+            sig_kind="ephemeral-release"
+          fi
+          keytool -J-Duser.language=en -list -keystore "$store" \
+            -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+          cert_sha256=$(keytool -J-Duser.language=en -list -v -keystore "$store" \
+            -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n 1 \
+            | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ ${#cert_sha256} -eq 64 ]] || { echo "could not read release certificate SHA-256" >&2; exit 1; }
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$store" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > key.properties
+          chmod 600 key.properties
+          echo "cert_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
+          echo "sig_kind=$sig_kind" >> "$GITHUB_OUTPUT"
+          echo "Release signing configured ($sig_kind) for alias $KEY_ALIAS (certificate SHA-256 $cert_sha256)"
+
+      - name: 编译 EVA Agent（独立包名，正式 release 签名）
+        working-directory: app
+        env:
+          DSH_EVA_BUILD: "1"
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --flavor arm64 --target-platform android-arm64 \
+            --build-name "$VERSION_NAME" --build-number "$VERSION_CODE" \
+            --dart-define=DSH_APP_VERSION="$VERSION_NAME+$VERSION_CODE" \
+            --dart-define=DSH_EVA_BUILD=1
+
+      - name: 清理临时签名材料
+        if: always()
+        run: rm -f "$RUNNER_TEMP/eva-release.keystore" app/android/key.properties
+
+      - name: 核验 APK 元信息与 release 签名
+        env:
+          EXPECTED_CERT_SHA256: ${{ steps.signing.outputs.cert_sha256 }}
+          SIG_KIND: ${{ steps.signing.outputs.sig_kind }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import glob, os, re, subprocess, sys
+
+          apk = "app/build/app/outputs/flutter-apk/app-arm64-release.apk"
+          assert os.path.isfile(apk), f"missing {apk}"
+          expected = os.environ["EXPECTED_CERT_SHA256"].strip().lower()
+          sig_kind = os.environ["SIG_KIND"].strip()
+          ver_name = os.environ["VERSION_NAME"].strip()
+          ver_code = os.environ["VERSION_CODE"].strip()
+          assert len(expected) == 64, f"invalid EXPECTED_CERT_SHA256: {expected!r}"
+
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+          assert sdk, "ANDROID_HOME/ANDROID_SDK_ROOT not set"
+          bt_dirs = sorted(glob.glob(os.path.join(sdk, "build-tools", "*")))
+          assert bt_dirs, f"no build-tools under {sdk}"
+          tools = bt_dirs[-1]
+          apksigner = os.path.join(tools, "apksigner")
+          aapt = os.path.join(tools, "aapt2") if os.path.exists(os.path.join(tools, "aapt2")) else os.path.join(tools, "aapt")
+          print(f"Using build-tools: {tools}")
+
+          b = subprocess.run([aapt, "dump", "badging", apk], capture_output=True, text=True)
+          if b.returncode != 0:
+              print("aapt stderr:", b.stderr, file=sys.stderr)
+              sys.exit(b.returncode)
+          pkg_lines = [ln for ln in b.stdout.splitlines() if ln.startswith(("package:", "application-label"))]
+          print("\n".join(pkg_lines))
+          expected_pkg = f"package: name='io.github.ccch1mneyyy.dsh_app.eva' versionCode='{ver_code}' versionName='{ver_name}'"
+          assert expected_pkg in b.stdout, f"unexpected package line; expected {expected_pkg!r}"
+          assert "application-label:'EVA Agent'" in b.stdout, "missing application-label:'EVA Agent'"
+
+          v = subprocess.run([apksigner, "verify", "-v", "--print-certs", apk], capture_output=True, text=True)
+          print(v.stdout)
+          if v.returncode != 0:
+              print("apksigner stderr:", v.stderr, file=sys.stderr)
+              sys.exit(v.returncode)
+          assert "Verifies" in v.stdout, "APK signature does not report Verifies"
+          assert "CN=Android Debug" not in v.stdout, "refusing Android Debug certificate"
+          digests = sorted({m.lower() for m in re.findall(r"(?:Signer #\d+|V\d+(?:\.\d+)?\s+Signer:)\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", v.stdout)})
+          assert len(digests) == 1, f"expected 1 signer digest, got {digests}"
+          assert digests[0] == expected, f"signer digest mismatch: {digests[0]} != {expected}"
+
+          with open("app/build/app/outputs/flutter-apk/VERIFY.txt", "w", encoding="utf-8") as f:
+              f.write(
+                  f"package=io.github.ccch1mneyyy.dsh_app.eva\n"
+                  f"label=EVA Agent\n"
+                  f"versionName={ver_name}\n"
+                  f"versionCode={ver_code}\n"
+                  f"signing={sig_kind}\n"
+                  f"cert_sha256={digests[0]}\n"
+              )
+          print(f"Verified package, label, version and release signature ({sig_kind}) for {apk}")
+          PY
+
+      - name: 生成单一 APK artifact 与 SHA256SUMS
+        id: package
+        working-directory: app/build/app/outputs/flutter-apk
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          artifact="eva-agent-${VERSION_NAME}-arm64.apk"
+          cp app-arm64-release.apk "$artifact"
+          sha256sum "$artifact" > SHA256SUMS
+          cat SHA256SUMS
+          cat VERIFY.txt
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eva-agent-apk
+          if-no-files-found: error
+          path: |
+            app/build/app/outputs/flutter-apk/${{ steps.package.outputs.artifact }}
+            app/build/app/outputs/flutter-apk/SHA256SUMS
+            app/build/app/outputs/flutter-apk/VERIFY.txt
