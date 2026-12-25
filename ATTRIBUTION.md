@@ -10,7 +10,7 @@
 | 原作者 | [ccch1mneyyy](https://github.com/ccch1mneyyy) |
 | 上游仓库 | <https://github.com/ccch1mneyyy/dsh-go> |
 | 上游版本基线 | DSH Go 2.1.0 |
-| 许可 | AGPL-3.0（见 [LICENSE](LICENSE)） |
+| 许可 | AGPL-3.0 为主（`sdk/`、`examples/` 为 MIT），见 [LICENSE](LICENSE) |
 
 感谢原作者 **ccch1mneyyy** 的无私开源与持续投入。本项目的界面与功能改动建立在 DSH Go 的架构、桥接、三端运行时和大量测试之上；没有上游的开源，就没有这个版本。
 
@@ -32,7 +32,7 @@
 | Original author | [ccch1mneyyy](https://github.com/ccch1mneyyy) |
 | Upstream repository | <https://github.com/ccch1mneyyy/dsh-go> |
 | Upstream baseline | DSH Go 2.1.0 |
-| License | AGPL-3.0 (see [LICENSE](LICENSE)) |
+| License | Primarily AGPL-3.0 (`sdk/` and `examples/` are MIT); see [LICENSE](LICENSE) |
 
 Many thanks to **ccch1mneyyy** for open-sourcing DSH Go and for the continued work on it. The UI and feature changes in this project build on DSH Go's architecture, bridge, multi-platform runtime, and extensive test suite. This version would not exist without the upstream open-source work.
 

@@ -3,7 +3,7 @@
 </p>
 
 > [!NOTE]
-> **Derivative work notice**: This repository is **EVA Agent**, a modified version based on the source code of [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-go) by [ccch1mneyyy](https://github.com/ccch1mneyyy). It is not an official DSH Go repository. Many thanks to the original author for open-sourcing! The upstream project and this modified version are both licensed under [AGPL-3.0](LICENSE); the original copyright, [ASSETS.md](ASSETS.md) asset restrictions, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) remain in effect. See [ATTRIBUTION.md](ATTRIBUTION.md) for details.
+> **Derivative work notice**: This repository is **EVA Agent**, a modified version based on the source code of [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-go) by [ccch1mneyyy](https://github.com/ccch1mneyyy). It is not an official DSH Go repository. Many thanks to the original author for open-sourcing! The upstream project and this modified version are primarily licensed under [AGPL-3.0](LICENSE) (`sdk/` and `examples/` are MIT); the original copyright, [ASSETS.md](ASSETS.md) asset restrictions, and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) remain in effect. See [ATTRIBUTION.md](ATTRIBUTION.md) for details.
 
 <p align="center">
   <picture>

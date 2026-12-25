@@ -3,7 +3,7 @@
 </p>
 
 > [!NOTE]
-> **二次创作声明**：本仓库是借鉴 [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-go)（作者：[ccch1mneyyy](https://github.com/ccch1mneyyy)）源码进行魔改的 **EVA Agent** 版本，并非 DSH Go 官方仓库。感谢原作者的无私开源！原项目与本修改版均采用 [AGPL-3.0](LICENSE)；原作者的版权、[ASSETS.md](ASSETS.md) 素材限制与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 声明继续有效。详见 [ATTRIBUTION.md](ATTRIBUTION.md)。
+> **二次创作声明**：本仓库是借鉴 [ccch1mneyyy/dsh-Go](https://github.com/ccch1mneyyy/dsh-go)（作者：[ccch1mneyyy](https://github.com/ccch1mneyyy)）源码进行魔改的 **EVA Agent** 版本，并非 DSH Go 官方仓库。感谢原作者的无私开源！原项目与本修改版的主体均采用 [AGPL-3.0](LICENSE)（`sdk/` 与 `examples/` 为 MIT）；原作者的版权、[ASSETS.md](ASSETS.md) 素材限制与 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) 声明继续有效。详见 [ATTRIBUTION.md](ATTRIBUTION.md)。
 
 <p align="center">
   <picture>
