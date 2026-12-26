@@ -7,10 +7,16 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../eva/eva_memory_store.dart';
 import '../../feel/feel.dart';
+import '../../l10n/l10n.dart';
 import '../../launch/launch_import.dart';
+import '../../state/connection_state.dart';
 import '../../state/eva_ui_state.dart';
+import '../../state/hosts_state.dart';
 import '../../state/settings_state.dart';
 import '../common/brief_notice.dart';
+import '../remote/host_status.dart';
+import '../remote/host_switcher.dart';
+import '../remote/remote_screen.dart';
 import '../theme/theme_reveal.dart';
 import '../engine/engine_screen.dart';
 import '../plugins/plugins_screen.dart';
@@ -48,6 +54,18 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
     final nav = Navigator.of(context);
     nav.pop();
     unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => page)));
+  }
+
+  void _openHostSwitcher(BuildContext context) {
+    Feel.tick();
+    final nav = Navigator.of(context, rootNavigator: true);
+    nav.pop();
+    unawaited(
+      showHostSheet(
+        nav.context,
+        onManage: () => unawaited(nav.push(MaterialPageRoute<void>(builder: (_) => const RemoteScreen()))),
+      ),
+    );
   }
 
   Future<void> _pickImage({
@@ -94,6 +112,9 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
     final settings = ref.watch(settingsProvider);
     final settingsCtrl = ref.read(settingsProvider.notifier);
     final memCount = ref.watch(evaMemoryProvider.select((s) => s.totalCount));
+    final host = ref.watch(activeHostProvider);
+    final hostName = ref.watch(hostNameProvider(host)) ?? (host.isLocal ? appL10n.commonThisPhone : appL10n.commonRemoteHost);
+    final hostStatus = watchHostStatus(ref, host);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
     final topPad = MediaQuery.paddingOf(context).top;
@@ -165,6 +186,25 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
           ),
           const SizedBox(height: 12),
           Container(height: 1.5, color: tokens.accentPrimary),
+          const SizedBox(height: 14),
+
+          // DSH Remote host switch: top of the drawer, reachable from any tab.
+          Container(
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF12161E) : const Color(0xFFFCFAF5),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: tokens.hairline, width: 0.85),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: _DrawerTile(
+              icon: Icons.devices_other_outlined,
+              title: 'DSH Remote · ${appL10n.remoteSwitchHost}',
+              subtitle: '$hostName · ${hostStatus.label}',
+              tokens: tokens,
+              onTap: () => _openHostSwitcher(context),
+              showDivider: false,
+            ),
+          ),
           const SizedBox(height: 14),
 
           // 2) Dual-State Instant Switcher (White Gallery ⇄ Dark Cockpit — no system-mode middle step!)

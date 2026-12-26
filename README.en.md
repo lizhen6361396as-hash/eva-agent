@@ -12,8 +12,8 @@ A modified DeepSeek Harness mobile client based on [ccch1mneyyy/dsh-Go](https://
 
 ## Download
 
-- Android arm64 package: [latest APK](https://github.com/lizhen6361396as-hash/eva-agent/releases/latest/download/eva-agent-2.1.0-arm64.apk)
-- All versions: [Releases](https://github.com/lizhen6361396as-hash/eva-agent/releases)
+- Android arm64 package: [latest APK](../../releases/latest/download/eva-agent-2.1.0-arm64.apk)
+- All versions: [Releases](../../releases)
 
 ## Highlights
 

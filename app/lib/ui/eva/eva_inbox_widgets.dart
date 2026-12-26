@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'eva_console_widgets.dart';
 import 'eva_liquid_glass.dart';
+import 'eva_remote_chip.dart';
 import 'eva_theme.dart';
 
 /// Unified 1v1 single-chat entry (STRICTLY excludes all `NERV 指挥部` Hive rooms).
@@ -126,50 +127,58 @@ class EvaSingleChatHeader extends StatelessWidget {
                 children: [
                   // 1:1 `_ref_phone3_zoom.jpg`: bold crimson `01` + heavy `终端对话` (ZERO clunky left box!)
                   // Tap `01` to return to NERV Home or open Command Drawer.
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: showHomeBack ? onBackToHome : onOpenDrawer,
-                    child: Tooltip(
-                      message: showHomeBack ? '返回 NERV 首页' : '打开指挥抽屉与设置',
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.baseline,
-                        textBaseline: TextBaseline.alphabetic,
-                        children: [
-                          Text(
-                            headerNumber,
-                            style: TextStyle(
-                              fontFamily: 'EvaMatisse',
-                              fontSize: compactMode ? 40 : 48,
-                              fontWeight: FontWeight.w900,
-                              height: 1.02,
-                              letterSpacing: -1.2,
-                              color: tokens.accentPrimary,
-                              fontFeatures: const [FontFeature.tabularFigures()],
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: showHomeBack ? onBackToHome : onOpenDrawer,
+                      child: Tooltip(
+                        message: showHomeBack ? '返回 NERV 首页' : '打开指挥抽屉与设置',
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.baseline,
+                          textBaseline: TextBaseline.alphabetic,
+                          children: [
+                            Text(
+                              headerNumber,
+                              style: TextStyle(
+                                fontFamily: 'EvaMatisse',
+                                fontSize: compactMode ? 40 : 48,
+                                fontWeight: FontWeight.w900,
+                                height: 1.02,
+                                letterSpacing: -1.2,
+                                color: tokens.accentPrimary,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            headerTitle ?? '終端對話',
-                            style: TextStyle(
-                              fontFamily: 'EvaMatisse',
-                              fontSize: compactMode ? 23 : 27,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 0.3,
-                              color: tokens.textPrimary,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                headerTitle ?? '終端對話',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontFamily: 'EvaMatisse',
+                                  fontSize: compactMode ? 23 : 27,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 0.3,
+                                  color: tokens.textPrimary,
+                                ),
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                          EvaHazardStripe(
-                            width: 24,
-                            height: 10,
-                            color: tokens.accentPrimary.withValues(alpha: tokens.isDark ? 0.34 : 0.26),
-                          ),
-                        ],
+                            const SizedBox(width: 8),
+                            EvaHazardStripe(
+                              width: 24,
+                              height: 10,
+                              color: tokens.accentPrimary.withValues(alpha: tokens.isDark ? 0.34 : 0.26),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 6),
+                  EvaRemoteChip(tokens: tokens, maxWidth: 112),
+                  const SizedBox(width: 4),
                   EvaCleanIconBtn(
                     icon: searchOpen ? Icons.close_rounded : Icons.search_rounded,
                     color: searchOpen ? tokens.accentPrimary : tokens.textPrimary,

@@ -12,8 +12,8 @@
 
 ## 下载
 
-- Android arm64 安装包：[最新版 APK](https://github.com/lizhen6361396as-hash/eva-agent/releases/latest/download/eva-agent-2.1.0-arm64.apk)
-- 所有版本：[Releases](https://github.com/lizhen6361396as-hash/eva-agent/releases)
+- Android arm64 安装包：[最新版 APK](../../releases/latest/download/eva-agent-2.1.0-arm64.apk)
+- 所有版本：[Releases](../../releases)
 
 ## 特点
 
