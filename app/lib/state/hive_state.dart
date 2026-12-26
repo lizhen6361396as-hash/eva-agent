@@ -562,7 +562,8 @@ class HiveModel {
       final log = RoomLog.merged([for (final (_, log) in copies) log]), shown = log.view(until: until);
       if (shown.records.isEmpty) return;
       if (shown.each) {
-        for (final task in shown.tasks.values) {
+        // Only the opening round is generated per seat. Later tasks keep their own titles.
+        for (final task in shown.tasks.values.take(shown.seats.length)) {
           if (shown.seats[task.who] case final seat?) task.title = appL10n.hiveViewOf(hiveSeatName(seat));
         }
       }

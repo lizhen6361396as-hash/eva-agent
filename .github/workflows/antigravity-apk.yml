@@ -86,9 +86,12 @@ jobs:
             test/eva/eva_memory_and_router_test.dart \
             test/eva/eva_splash_catalog_test.dart \
             test/eva/eva_splash_adopt_test.dart \
+            test/eva/eva_terminal_model_icon_test.dart \
+            test/media/chat_title_shown_test.dart \
             test/update/mirror_config_test.dart \
             test/update/update_launch_check_test.dart \
             test/update/update_state_test.dart
+          flutter test --dart-define=DSH_EVA_BUILD=1 test/eva/eva_room_board_test.dart
 
       - name: 取出官方 2.1.0 运行时并合入多 Agent/蜂巢桥
         env:

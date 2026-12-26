@@ -205,7 +205,7 @@ class EvaCadillacTachometerPainter extends CustomPainter {
       old.phase != phase || old.normNeedle != normNeedle;
 }
 
-/// Left Cadillac Wing Pod: AGY Concurrency + Clash Lock + angled LED boost bar.
+/// Left Cadillac Wing Pod: AGY Concurrency + Guard + angled LED boost bar.
 class EvaAgyWingPod extends StatelessWidget {
   const EvaAgyWingPod({super.key, required this.runningAgy, required this.phase, required this.onTap});
 

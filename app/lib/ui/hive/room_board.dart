@@ -12,12 +12,46 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
+import '../common/app_sheet.dart';
 import '../common/expand_reveal.dart';
+import '../common/sheet_title_bar.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 import 'hive_bits.dart';
 import 'hive_doing.dart';
 import 'hive_map.dart' show HiveTint;
+
+// The keyboard can unmount the entire board. Keep the draft and the pending send on a separate route.
+Future<void> showRoomAddTask(BuildContext context, HiveWatch watch, String roomId) => showAppSheet<void>(
+  context,
+  isScrollControlled: true,
+  builder: (sheet) => SafeArea(
+    top: false,
+    child: Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SheetTitleBar(sheet.l10n.roomAddTask),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: HiveInput(
+                autofocus: true,
+                hint: sheet.l10n.roomNewTask,
+                onSend: (text) async {
+                  final added = await hiveTry(sheet, () => watch.addTask(roomId, text));
+                  if (added && sheet.mounted && ModalRoute.of(sheet)?.isCurrent == true) Navigator.of(sheet).pop();
+                  return added;
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ),
+);
 
 class RoomBoard extends StatefulWidget {
   const RoomBoard({
@@ -192,6 +226,23 @@ class RoomTaskList extends StatefulWidget {
 class _RoomTaskListState extends State<RoomTaskList> {
   String? _open;
   bool _adding = false;
+  final _addedRow = GlobalKey();
+  String? _addedId;
+
+  // The add button is at the bottom, while new work sorts above older open and completed rows.
+  void _revealAdded(HiveRoom? previous) {
+    final tasks = widget.room.view.tasks;
+    if (identical(previous?.view.tasks, tasks)) return;
+    final last = tasks.values.lastOrNull;
+    if (last == null || last.by != roomYou || last.state == RoomTaskState.done) return;
+    if (previous == null && last.state != RoomTaskState.open) return;
+    if (previous != null && previous.view.tasks.containsKey(last.id)) return;
+    _addedId = last.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final row = _addedRow.currentContext;
+      if (row != null) unawaited(Scrollable.ensureVisible(row, alignment: 0.5));
+    });
+  }
 
   static int _rank(RoomTaskState s) => switch (s) {
     RoomTaskState.need => 0,
@@ -227,6 +278,7 @@ class _RoomTaskListState extends State<RoomTaskList> {
     if (evaUiBuild) {
       // Auto-expand the active working task so steps show directly like Unit-03 (velon-07a/07b)
       _open = _pickActiveId(widget.room);
+      _revealAdded(null);
     }
   }
 
@@ -234,6 +286,7 @@ class _RoomTaskListState extends State<RoomTaskList> {
   void didUpdateWidget(covariant RoomTaskList oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!evaUiBuild) return;
+    _revealAdded(oldWidget.room);
     final current = _open == null ? null : widget.room.view.tasks[_open];
     if (current == null || current.state == RoomTaskState.done) {
       final next = _pickActiveId(widget.room);
@@ -257,7 +310,7 @@ class _RoomTaskListState extends State<RoomTaskList> {
           children: [
             for (final task in tasks) ...[
               _TaskRow(
-                key: ValueKey(task.id),
+                key: task.id == _addedId ? _addedRow : ValueKey(task.id),
                 task: task,
                 room: room,
                 at: widget.model.cells[room.cells[task.who]],
@@ -288,7 +341,13 @@ class _RoomTaskListState extends State<RoomTaskList> {
                       )
                     : GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: feelTap(() => setState(() => _adding = true)),
+                        onTap: feelTap(() {
+                          if (evaUiBuild) {
+                            unawaited(showRoomAddTask(context, watch, room.id));
+                          } else {
+                            setState(() => _adding = true);
+                          }
+                        }),
                         child: Semantics(
                           button: true,
                           child: Padding(

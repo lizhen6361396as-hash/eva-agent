@@ -5745,8 +5745,10 @@ class PhoneRuntimeCoreTest {
             assertFalse(f.main.requestedImage)
             invoke("tap", mapOf("text" to "继续"))
             f.background.nodes = listOf(input())
-            f.afterAction = { if (it is PhoneAction.Type) f.background.nodes = listOf(input("query")) }
-            invoke("type", mapOf("target_text" to "old", "text" to "query"))
+            f.afterAction = { if (it is PhoneAction.Type) f.background.nodes = listOf(
+                input("query"), UiNode(ref = 5, desc = "Items", scrollable = true,
+                    bounds = bounds, children = listOf(button("Result", 160)))) }
+            invoke("type", mapOf("target_text" to "搜索", "text" to "query"))
             invoke("run", mapOf("steps" to listOf(mapOf("do" to "scroll", "dir" to "down"))))
             invoke("key", mapOf("screen" to f.background.latest!!.snapshot.id, "key" to "back"))
             assertEquals(4, f.actions.size)

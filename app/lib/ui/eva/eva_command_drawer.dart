@@ -475,7 +475,7 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
                           style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: tokens.textPrimary),
                         ),
                         Text(
-                          '指挥部硬锁 1 路 · 单聊默认 1 可调 2 · Clash 门禁',
+                          '指挥部硬锁 1 路 · 单聊默认 1 可调 2 · 风控守护',
                           style: TextStyle(fontSize: 11.2, color: tokens.textSecondary),
                         ),
                       ],

@@ -2149,11 +2149,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
         !(chat?.resyncing ?? false);
     final isGuardBlockedError =
         (errorDetail != null &&
-            (errorDetail.contains('CLASH') ||
-                errorDetail.contains('GUARD') ||
+            (errorDetail.contains('GUARD') ||
                 errorDetail.contains('AGY_BUSY') ||
                 errorDetail.toLowerCase().contains('antigravity'))) ||
-        (error != null && (error.contains('Clash') || error.contains('风控') || error.contains('节点')));
+        (error != null && error.contains('风控'));
     final errorAction = canSwitchModelOnError
         ? (label: l10n.chatSwitchModel, onPressed: _switchModel)
         : canResyncBusyError

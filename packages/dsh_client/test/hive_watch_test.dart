@@ -170,6 +170,26 @@ void main() {
     expect(again.view.rooms, isEmpty);
   });
 
+  test('room-add followed by a task record alone refreshes an already viewed board', () async {
+    host
+      ..here(false)
+      ..room('r1');
+    await watch.start();
+    final initial = await until((view) => view.rooms['r1']?.view().title == 'fix it');
+    final before = initial.rooms['r1']!.view();
+    expect(before.tasks, isEmpty);
+    await watch.addTask('r1', 'follow up');
+    expect(host.asked.last, containsPair('op', 'room-add'));
+    final update = watch.changes.firstWhere((view) => view.rooms['r1']!.view().tasks.isNotEmpty);
+    host.record('r1', 2, {
+      'by': 'you',
+      'add': {'id': 't1', 'title': 'follow up'},
+    });
+    final after = (await update.timeout(const Duration(seconds: 5))).rooms['r1']!.view();
+    expect(after.tasks.values.single.title, 'follow up');
+    expect(before.tasks, isEmpty);
+  });
+
   test('speaks in rooms', () async {
     host.here(false);
     await watch.start();

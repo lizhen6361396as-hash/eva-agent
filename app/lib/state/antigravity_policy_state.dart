@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// 贰号机只作用于 Antigravity（acp:agy）会话的自动审批策略。
-/// 风控守门设置（Clash 强拦截、并发上限）统一以本机桥接 ~/.dsh-go/antigravity-guard.json 为权威源。
+/// 风控守门设置（并发上限与合规守护）统一以本机桥接 ~/.dsh-go/antigravity-guard.json 为权威源。
 class AntigravityPolicy {
   const AntigravityPolicy({
     this.loaded = false,

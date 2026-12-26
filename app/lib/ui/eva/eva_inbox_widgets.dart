@@ -5,6 +5,10 @@ import 'eva_liquid_glass.dart';
 import 'eva_remote_chip.dart';
 import 'eva_theme.dart';
 
+/// 终端对话（01）行的模型图标 key：只看会话最终使用的模型；
+/// 模型未知时返回空串（通用星标），绝不回退到 agent / 后端名。
+String evaInboxIconKind(String? model) => model?.trim() ?? '';
+
 /// Unified 1v1 single-chat entry (STRICTLY excludes all `NERV 指挥部` Hive rooms).
 class EvaInboxEntry {
   const EvaInboxEntry({
@@ -321,6 +325,7 @@ class EvaInboxRowCard extends StatelessWidget {
                           size: compact ? 24 : 26,
                           showBg: false,
                           isDark: tokens.isDark,
+                          modelOnly: true,
                         ),
                       ),
                     ),

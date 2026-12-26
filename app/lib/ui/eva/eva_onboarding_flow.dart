@@ -261,7 +261,7 @@ class _EvaOnboardingFlowState extends ConsumerState<EvaOnboardingFlow> {
                           _FeatureLine(
                             code: '03',
                             title: '风控护栏与系统昼夜自适应',
-                            desc: 'Clash 门禁与并发保护；随系统自动切换白红画廊与暗曜石控制台',
+                            desc: '风控守护与并发保护；随系统自动切换白红画廊与暗曜石控制台',
                             tokens: tokens,
                           ),
                         ],

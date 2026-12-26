@@ -62,6 +62,30 @@ class EvaInboxTab extends ConsumerStatefulWidget {
   ConsumerState<EvaInboxTab> createState() => _EvaInboxTabState();
 }
 
+/// DSH 会话最终使用的模型（raw 里任一种命名）；没有就是空串，
+/// 绝不默认成某个模型（缺模型时图标走通用星标）。
+String evaDshSessionModel(SessionSummary session) => [
+  session.raw['model'],
+  session.raw['modelId'],
+  session.raw['modelName'],
+  session.raw['agentModel'],
+].whereType<String>().map((value) => value.trim()).firstWhere((value) => value.isNotEmpty, orElse: () => '');
+
+/// 外部 agent 的 live 会话没带模型时，只用同一 session（同 backend + sessionId）的
+/// 本地缓存模型补上；不同会话可能完全是别的模型，不拿同 backend 其它会话的模型顶替。
+/// 没有就返回 null，图标走通用星标，绝不借用 agent 的图标。
+String? evaLiveAgentModel(AgentLiveSession live, List<EvaCachedAgentSession> cached) {
+  final own = live.model?.trim();
+  if (own != null && own.isNotEmpty) return own;
+  for (final c in cached) {
+    if (c.backendId != live.backendId || c.session.id != live.sessionId) continue;
+    final model = c.session.model?.trim();
+    if (model != null && model.isNotEmpty) return model;
+  }
+  return null;
+}
+
+
 class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
   final _searchCtrl = TextEditingController();
   final _searchFocus = FocusNode();
@@ -373,10 +397,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
       final title = rawTitle != null && rawTitle.isNotEmpty ? chatTitleShown(rawTitle) : '未命名对话';
       final pendingKind = archived ? null : pendingMap[s.sessionId];
       final key = 'dsh:${s.sessionId}';
-      final actualModel = [s.raw['model'], s.raw['modelId'], s.raw['modelName'], s.raw['agentModel']]
-          .whereType<String>()
-          .map((value) => value.trim())
-          .firstWhere((value) => value.isNotEmpty, orElse: () => 'DeepSeek');
+      final model = evaDshSessionModel(s);
       late final EvaInboxEntry entry;
       entry = EvaInboxEntry(
         key: key,
@@ -386,16 +407,16 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
             : pendingKind != null
             ? '${pendingKind.label} · 点击立即处理'
             : s.running
-            ? '$actualModel · 正在执行中…'
-            : (s.cwd?.split('/').last ?? '$actualModel / DSH 主核心'),
-        kind: actualModel,
+            ? (model.isEmpty ? '正在执行中…' : '$model · 正在执行中…')
+            : (s.cwd?.split('/').last ?? (model.isEmpty ? 'DSH 主核心' : '$model / DSH 主核心')),
+        kind: evaInboxIconKind(model),
         running: !archived && s.running,
         pending: pendingKind != null,
         unread: !archived && unreadSet.contains(s.sessionId),
         pinned: !archived && eva.pinnedSessionIds.contains(key),
         updatedMs: s.updatedAt.millisecondsSinceEpoch,
         dshSessionId: s.sessionId,
-        coreLabel: actualModel,
+        coreLabel: model.isEmpty ? null : model,
         onTap: () => _openDshChat(s.sessionId),
         onLongPress: () => unawaited(_showRowMenu(entry, isArchived: archived)),
       );
@@ -425,6 +446,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
         final isArch = agentArchive.archived.contains(key);
         final cleanAgentTitle = a.title == null ? '' : withoutAppNotes(a.title!).trim();
         final title = cleanAgentTitle.isNotEmpty ? cleanAgentTitle : a.backendId;
+        final model = evaLiveAgentModel(a, cachedAgents);
         late final EvaInboxEntry entry;
         entry = EvaInboxEntry(
           key: key,
@@ -434,9 +456,9 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
               : a.status == 'requires-action'
               ? '等待你审批/回复'
               : a.status == 'running'
-              ? '${a.model ?? a.backendId} · 正在执行中…'
-              : (a.model ?? a.backendId),
-          kind: a.backendId,
+              ? '${model ?? a.backendId} · 正在执行中…'
+              : (model ?? a.backendId),
+          kind: evaInboxIconKind(model),
           running: !isArch && a.status == 'running',
           pending: !isArch && a.status == 'requires-action',
           unread: !isArch && a.status == 'requires-action',
@@ -478,7 +500,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
           subtitle: isArch
               ? '已归档 · 长按可恢复或删除'
               : '${c.backendLabel}${c.session.model != null ? ' · ${c.session.model}' : ''}',
-          kind: c.backendId,
+          kind: evaInboxIconKind(c.session.model),
           running: false,
           pending: false,
           unread: false,

@@ -158,7 +158,7 @@ Future<void> showEvaCombatCoresSheet(
                   subtitle: agent.signInMissing
                       ? '需要登录账号以接入本机 ${agent.label} 核心'
                       : (agent.id == 'acp:agy'
-                            ? 'Antigravity 作战核心 · 已受 Clash 门禁与并发保护'
+                            ? 'Antigravity 作战核心 · 已受风控守护与并发保护'
                             : '直连本机 ${agent.label} 独立会话'),
                   statusText: agent.signInMissing ? '需登录' : '就绪',
                   statusColor: agent.signInMissing ? tokens.semanticWarning : tokens.semanticSuccess,

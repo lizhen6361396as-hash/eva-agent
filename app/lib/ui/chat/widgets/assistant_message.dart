@@ -302,7 +302,7 @@ class _AssistantMessageState extends State<AssistantMessage> {
         builder: (ctx, ref, _) {
           final eva = ref.watch(evaUiProvider);
           final resolved = tokens ?? EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
-          final modelName = (widget.item.model?.trim().isNotEmpty ?? false) ? widget.item.model!.trim() : 'DeepSeek';
+          final modelName = widget.item.model?.trim() ?? '';
           final fill = (isDark ? const Color(0xFF12161E) : const Color(0xFFFCFAF5))
               .withValues(alpha: eva.bubbleOpacity.clamp(0.84, 0.97));
           return RepaintBoundary(
@@ -314,14 +314,18 @@ class _AssistantMessageState extends State<AssistantMessage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      EvaModelBrandIcon(kind: modelName, size: 16, showBg: false, isDark: isDark),
+                      EvaModelBrandIcon(kind: modelName, modelOnly: true, size: 16, showBg: false, isDark: isDark),
                       const SizedBox(width: 6),
-                      Text(
-                        modelName,
-                        style: TextStyle(
-                          fontSize: 12.0,
-                          fontWeight: FontWeight.w600,
-                          color: isDark ? const Color(0xFFF5F7FA) : const Color(0xFF111318),
+                      Flexible(
+                        child: Text(
+                          modelName.isEmpty ? 'AI' : modelName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12.0,
+                            fontWeight: FontWeight.w600,
+                            color: isDark ? const Color(0xFFF5F7FA) : const Color(0xFF111318),
+                          ),
                         ),
                       ),
                       const SizedBox(width: 6),

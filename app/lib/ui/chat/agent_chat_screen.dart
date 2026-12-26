@@ -843,8 +843,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
     final diffAdded = sessionChanges.fold(0, (s, f) => s + f.added);
     final diffRemoved = sessionChanges.fold(0, (s, f) => s + f.removed);
     final errorText = view.error ?? '';
-    final isClashBlocked =
-        errorText.contains('Clash') || errorText.contains('节点') || errorText.contains('风控拦截');
+    final isGuardBlocked = errorText.contains('风控拦截') || errorText.contains('风控红线');
     final isConcurrencyOrQuota =
         errorText.contains('并发') ||
         errorText.contains('上限') ||
@@ -853,7 +852,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
         errorText.toLowerCase().contains('limit') ||
         errorText.toLowerCase().contains('busy');
     final canHandoff = view.session != null && !empty;
-    final ({String label, VoidCallback onPressed})? agentErrorAction = isClashBlocked
+    final ({String label, VoidCallback onPressed})? agentErrorAction = isGuardBlocked
         ? (
             label: '风控守护',
             onPressed: () {

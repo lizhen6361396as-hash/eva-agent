@@ -51,6 +51,24 @@ class EvaSegmentedProgress extends StatelessWidget {
   final EvaHivePalette pal;
   final double height;
 
+  // Each slot represents a contiguous group, including tasks beyond the first ten.
+  RoomTaskState _state(int i, int count) {
+    var state = RoomTaskState.done;
+    for (var j = i * tasks.length ~/ count; j < (i + 1) * tasks.length ~/ count; j++) {
+      switch (tasks[j].state) {
+        case RoomTaskState.need:
+          return RoomTaskState.need;
+        case RoomTaskState.doing:
+          state = RoomTaskState.doing;
+        case RoomTaskState.open:
+          if (state == RoomTaskState.done) state = RoomTaskState.open;
+        case RoomTaskState.done:
+          break;
+      }
+    }
+    return state;
+  }
+
   @override
   Widget build(BuildContext context) {
     final slotCount = tasks.isEmpty ? 5 : tasks.length.clamp(1, 10);
@@ -67,7 +85,7 @@ class EvaSegmentedProgress extends StatelessWidget {
                     ? (pal.isDark
                         ? Colors.white.withValues(alpha: 0.09)
                         : const Color(0xFF17191E).withValues(alpha: 0.08))
-                    : switch (tasks[i].state) {
+                    : switch (_state(i, slotCount)) {
                         RoomTaskState.done => pal.amber,
                         RoomTaskState.doing => pal.amber.withValues(alpha: 0.72),
                         RoomTaskState.need => pal.nervRed,

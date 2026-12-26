@@ -484,6 +484,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
 
   Widget _header(BuildContext context, HiveRoom room, HiveModel model) {
     final l10n = context.l10n, theme = Theme.of(context), to = room.view.seats[_to];
+    final watch = room.source.watch;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 16, 10),
       child: Row(
@@ -537,6 +538,12 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               ),
             ),
           ),
+          if (evaUiBuild && room.view.tasks.isEmpty && watch != null)
+            GlassIconButton(
+              icon: AppIcons.add,
+              tooltip: l10n.roomAddTask,
+              onPressed: () => showRoomAddTask(context, watch, room.id),
+            ),
           // Everybody in the room. A tap shows who is at what; held, it is the dial that picks
           // whom the next words are for (hive_recipient.dart).
           HiveDial(

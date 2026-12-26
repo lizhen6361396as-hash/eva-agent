@@ -301,7 +301,7 @@ class EvaAgentSwitchPage extends ConsumerWidget {
                     subtitle: agent.signInMissing
                         ? '需要登录账号后方可进入 ${agent.label} 独立空间'
                         : (agent.id == 'acp:agy'
-                              ? '独立 ACP 对话空间 · Clash 强门禁 · 单聊上限 2 路'
+                              ? '独立 ACP 对话空间 · 风控守护 · 单聊上限 2 路'
                               : '直连本机 ${agent.label} 独立会话与工具链'),
                     statusText: agent.signInMissing
                         ? '需登录'
