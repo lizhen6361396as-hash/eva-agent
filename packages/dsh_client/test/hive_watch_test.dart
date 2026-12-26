@@ -556,4 +556,42 @@ void main() {
     expect(viewB.neighbours.map((n) => n.id), ['host-c']);
     expect(watchA.view.neighbours, isEmpty);
   });
+
+  test('room feed recovers after onGone when addTask succeeds', () async {
+    final host = _Host()..node = HiveNode('node-r');
+    host.node.append('hive', {
+      'here': {'id': 'host-r', 'name': 'R', 'agents': <Object?>[], 'sessions': <Object?>[]},
+    }, {'k': 'here', 'x': 'here'});
+    // Announce room r1 before feed t/r1 exists so initial subscription receives onGone.
+    host.node.append('hive', {'room': 'r1', 'title': 'R1', 'cwd': '/tmp', 'nodes': ['host-r']}, {'k': 'r/r1', 'x': 'r/r1'});
+
+    final watch = HiveWatch(AgentChannel(() async => host.socket = _Socket(host)));
+    addTearDown(() async => watch.dispose());
+    await watch.start();
+    // Wait for initial hive + onGone on missing t/r1.
+    await Future<void>.delayed(const Duration(milliseconds: 120));
+
+    // Host creates t/r1 with the newly added task; addTask re-subscribes after onGone.
+    host.replies['room-add'] = <String, Object?>{};
+    host.node.append('t/r1', {
+      'id': '1.host-r.1',
+      'at': [1, 'host-r'],
+      'time': 1000,
+      'by': roomYou,
+      'open': {'title': 'R1', 'cwd': '/tmp'},
+    });
+    host.node.append('t/r1', {
+      'id': '2.host-r.2',
+      'at': [2, 'host-r'],
+      'time': 2000,
+      'by': roomYou,
+      'add': {'id': 't1', 'title': '补救新任务', 'steps': <String>[], 'needs': <String>[]},
+    });
+
+    await watch.addTask('r1', '补救新任务');
+    final updated = await watch.changes
+        .firstWhere((v) => v.rooms['r1']?.view().tasks.values.any((t) => t.title == '补救新任务') == true)
+        .timeout(const Duration(seconds: 5));
+    expect(updated.rooms['r1']!.view().tasks['t1']!.title, '补救新任务');
+  });
 }

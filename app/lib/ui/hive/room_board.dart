@@ -79,6 +79,16 @@ class RoomBoard extends StatefulWidget {
 
 class _RoomBoardState extends State<RoomBoard> {
   late bool _folded = widget.folded;
+  String? _revealOnOpen;
+
+  @override
+  void didUpdateWidget(covariant RoomBoard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // ExpandReveal unmounts the list while folded, so it cannot diff the old tasks itself.
+    if (!evaUiBuild || !_folded || widget.room.id != oldWidget.room.id) return;
+    _revealOnOpen = _newTask(widget.room, oldWidget.room)?.id;
+    if (_revealOnOpen != null) _folded = false;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +138,10 @@ class _RoomBoardState extends State<RoomBoard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             InkWell(
-              onTap: feelTap(() => setState(() => _folded = !_folded)),
+              onTap: feelTap(() => setState(() {
+                _revealOnOpen = null;
+                _folded = !_folded;
+              })),
               child: Semantics(
                 button: true,
                 expanded: !_folded,
@@ -200,7 +213,7 @@ class _RoomBoardState extends State<RoomBoard> {
             ),
             ExpandReveal(
               open: !_folded,
-              child: RoomTaskList(room: room, model: widget.model, now: widget.now, most: most),
+              child: RoomTaskList(room: room, model: widget.model, now: widget.now, most: most, initialTask: _revealOnOpen),
             ),
           ],
         ),
@@ -209,15 +222,20 @@ class _RoomBoardState extends State<RoomBoard> {
   }
 }
 
+RoomTask? _newTask(HiveRoom room, HiveRoom previous) => room.view.tasks.values
+    .where((task) => !previous.view.tasks.containsKey(task.id) && task.state != RoomTaskState.done)
+    .lastOrNull;
+
 /// The tasks one under another, each opening to its steps and what can be done about it, and
 /// a line to add one. Scrolls once it is taller than [most].
 class RoomTaskList extends StatefulWidget {
-  const RoomTaskList({super.key, required this.room, required this.model, required this.now, required this.most});
+  const RoomTaskList({super.key, required this.room, required this.model, required this.now, required this.most, this.initialTask});
 
   final HiveRoom room;
   final HiveModel model;
   final int now;
   final double most;
+  final String? initialTask;
 
   @override
   State<RoomTaskList> createState() => _RoomTaskListState();
@@ -233,11 +251,17 @@ class _RoomTaskListState extends State<RoomTaskList> {
   void _revealAdded(HiveRoom? previous) {
     final tasks = widget.room.view.tasks;
     if (identical(previous?.view.tasks, tasks)) return;
-    final last = tasks.values.lastOrNull;
-    if (last == null || last.by != roomYou || last.state == RoomTaskState.done) return;
-    if (previous == null && last.state != RoomTaskState.open) return;
-    if (previous != null && previous.view.tasks.containsKey(last.id)) return;
-    _addedId = last.id;
+    final RoomTask? target;
+    if (previous == null) {
+      final initial = tasks[widget.initialTask];
+      final last = initial ?? tasks.values.lastOrNull;
+      if (last == null || (initial == null && last.by != roomYou) || last.state == RoomTaskState.done) return;
+      target = last;
+    } else {
+      target = _newTask(widget.room, previous);
+    }
+    if (target == null) return;
+    _addedId = target.id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final row = _addedRow.currentContext;
       if (row != null) unawaited(Scrollable.ensureVisible(row, alignment: 0.5));

@@ -24,6 +24,23 @@ SessionSummary _dsh(Map<String, Object?> raw) => SessionSummary(
   raw: raw,
 );
 
+Map<String, Object?> _modelSelection(Map<String, Object?> selection, {String kind = 'sequenced'}) => {
+  'kind': kind,
+  if (kind == 'sequenced') 'asOfSeq': 42,
+  'values': {'modelSelection': selection},
+};
+
+SessionSummary _dshRow(Map<String, Object?> projections, {Map<String, Object?> extra = const {}}) =>
+    SessionSummary.fromJson({
+      'sessionId': 'dsh1',
+      'updatedAt': 1798280434446,
+      'running': false,
+      'blank': false,
+      'agentAvailable': true,
+      ...extra,
+      'projections': projections,
+    });
+
 void main() {
   group('terminal conversation model icon', () {
     test('follows the final model, including slash-prefixed ids', () {
@@ -62,6 +79,77 @@ void main() {
       expect(evaDshSessionModel(_dsh(const {})), '');
       expect(evaDshSessionModel(_dsh(const {'model': '  '})), '');
       expect(evaDshSessionModel(_dsh(const {'modelId': 'glm-4.6'})), 'glm-4.6');
+    });
+
+    test('DSH session/list rows carry the model only in projections, and pick the right brand', () {
+      // 真实 session/list 行没有顶层 model 字段；模型在
+      // projections.values.modelSelection.lastUsed（provider 与 model 分开）。
+      final deepseek = _dshRow(_modelSelection({
+        'lastUsed': {'provider': 'opencode-go', 'model': 'deepseek-v4.1-flash'},
+        'next': {'provider': 'opencode-go', 'model': 'deepseek-v4.1-flash'},
+      }));
+      expect(deepseek.raw.containsKey('model'), isFalse);
+      expect(evaDshSessionModel(deepseek), 'deepseek-v4.1-flash');
+      expect(
+        EvaModelBrandIcon.assetForModelName(evaDshSessionModel(deepseek), isDark: false),
+        'assets/eva/icons/deepseek.png',
+      );
+
+      final gpt = _dshRow(_modelSelection({
+        'lastUsed': {'provider': 'cnmoai-gpt', 'model': 'gpt-6.3-astra'},
+        'next': {'provider': 'cnmoai-gpt', 'model': 'gpt-6.3-astra'},
+      }));
+      expect(evaDshSessionModel(gpt), 'gpt-6.3-astra');
+      expect(
+        EvaModelBrandIcon.assetForModelName(evaDshSessionModel(gpt), isDark: false),
+        'assets/eva/icons/openai.png',
+      );
+      expect(
+        EvaModelBrandIcon.assetForModelName(evaDshSessionModel(gpt), isDark: true),
+        'assets/eva/icons/openai_dark.png',
+      );
+    });
+
+    test('DSH model source prefers the model actually used over the pending next one', () {
+      final used = _dshRow(_modelSelection({
+        'lastUsed': {'provider': 'opencode-go', 'model': 'deepseek-v4.1-flash'},
+        'next': {'provider': 'cnmoai-gpt', 'model': 'gpt-6.3-astra'},
+      }));
+      expect(evaDshSessionModel(used), 'deepseek-v4.1-flash');
+
+      // 还没发出过请求时 lastUsed 为空，用用户已选的 next。
+      final pending = _dshRow(_modelSelection({
+        'lastUsed': null,
+        'next': {'provider': 'cnmoai-gpt', 'model': 'gpt-6.3-astra'},
+      }));
+      expect(evaDshSessionModel(pending), 'gpt-6.3-astra');
+
+      // provider 缺失的残块按无效处理，不拿半个选择顶替。
+      final broken = _dshRow(_modelSelection({
+        'lastUsed': {'model': 'gpt-6.3-astra'},
+        'next': {'provider': 'opencode-go', 'model': 'deepseek-v4.1-flash'},
+      }));
+      expect(evaDshSessionModel(broken), 'deepseek-v4.1-flash');
+    });
+
+    test('DSH cached projection blocks and raw fallback still resolve', () {
+      final cached = _dshRow(
+        _modelSelection(
+          {'lastUsed': {'provider': 'opencode-go', 'model': 'deepseek-v4.1-flash'}},
+          kind: 'cached',
+        ),
+      );
+      expect(evaDshSessionModel(cached), 'deepseek-v4.1-flash');
+
+      final legacy = _dshRow(
+        {'kind': 'sequenced', 'asOfSeq': 3, 'values': <String, Object?>{}},
+        extra: {'modelId': 'claude-sonnet-4'},
+      );
+      expect(evaDshSessionModel(legacy), 'claude-sonnet-4');
+
+      final none = _dshRow({'kind': 'sequenced', 'asOfSeq': 1, 'values': <String, Object?>{}});
+      expect(evaDshSessionModel(none), '');
+      expect(EvaModelBrandIcon.assetForModelName(evaDshSessionModel(none), isDark: false), isNull);
     });
 
     test('live agent without a model uses only the same session cache', () {

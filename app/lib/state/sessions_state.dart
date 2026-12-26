@@ -573,6 +573,15 @@ class SessionsController extends AsyncNotifier<List<SessionSummary>> {
     });
   }
 
+  /// A room can archive on another Host. Accept only a receipt from this
+  /// connection and merge just its target, not an older full-set snapshot.
+  void confirmArchived(DshClient client, String id) {
+    if (!identical(ref.read(readListLiveConnectionProvider)?.client, client)) return;
+    if (_archived.contains(id) || _deleted.contains(id)) return;
+    _archived = {..._archived, id};
+    _showArchiveRows();
+  }
+
   /// Archived sessions of the active host, newest first (session search lists
   /// them so they can be found and restored). Changes to the archived set
   /// re-emit [state], so watchers of [sessionsProvider] see them.

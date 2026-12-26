@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 
 import 'custom_launch.dart';
@@ -97,7 +98,11 @@ class _FramesMedia extends LaunchMedia {
   bool _disposed = false;
 
   static Future<_FramesMedia> open(CustomLaunch custom, Size screen) async {
-    final buffer = await ui.ImmutableBuffer.fromFilePath(custom.path);
+    // Imported launch pictures have absolute file paths. Bundled defaults
+    // use the same single-round decoder without copying into user storage.
+    final buffer = custom.path.startsWith('assets/eva/')
+        ? await rootBundle.loadBuffer(custom.path)
+        : await ui.ImmutableBuffer.fromFilePath(custom.path);
     final codec = await ui.instantiateImageCodecWithSize(
       buffer,
       getTargetSize: (w, h) => LaunchMedia.targetSize(w, h, screen, custom.fit, zoom: custom.zoom),

@@ -12,6 +12,7 @@ import '../../state/agent_live_state.dart';
 import '../../state/connection_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
+import '../../state/hosts_state.dart';
 import '../../state/sessions_state.dart';
 import '../../state/settings_state.dart';
 import '../engine/engine_screen.dart';
@@ -130,6 +131,7 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
       liveAgents: liveAgents,
       cachedAgents: cachedAgents,
       hive: hiveModel,
+      host: ref.watch(activeHostProvider),
       archive: agentArchive,
     );
     final runningAgy = liveAgents.where((a) => a.backendId == 'acp:agy' && a.status == 'running').length;

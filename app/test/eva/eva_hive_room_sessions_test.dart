@@ -1,11 +1,25 @@
 import 'package:dsh_app/eva/eva_hive_room_sessions.dart';
+import 'package:dsh_app/state/agent_archive_state.dart';
 import 'package:dsh_app/state/hive_state.dart';
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/ui/eva/eva_single_chat_scope.dart';
 import 'package:dsh_client/dsh_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+class _ArchiveClient extends Fake implements DshClient {
+  final stops = <bool?>[];
+
+  @override
+  Future<List<String>> archiveSession(String sessionId, {bool? stopActivity}) async {
+    stops.add(stopActivity);
+    return ['confirmed'];
+  }
+}
+
 RoomLog _roomLog({
   required List<({String id, String agent, String node})> seats,
+  bool withTask = true,
+  String openedBy = roomYou,
   bool allDone = false,
   bool settled = false,
 }) {
@@ -24,7 +38,7 @@ RoomLog _roomLog({
   }
 
   addRecord({
-    'by': roomYou,
+    'by': openedBy,
     'open': {'title': '测试群', 'cwd': '/work'},
   });
   for (final s in seats) {
@@ -34,17 +48,20 @@ RoomLog _roomLog({
     });
   }
   addRecord({'by': roomYou, 'say': '开始'});
-  final addId = addRecord({
-    'by': seats.first.id,
-    'add': {'id': 't1', 'title': '子任务', 'steps': <String>[], 'needs': <String>[]},
-  });
-  if (allDone) {
-    addRecord({
+  if (withTask) {
+    final addId = addRecord({
       'by': seats.first.id,
-      'on': addId,
-      'change': {'state': 'done', 'result': '已完成'},
+      'add': {'id': 't1', 'title': '子任务', 'steps': <String>[], 'needs': <String>[]},
     });
-    addRecord({'by': roomYou, 'finished': 1});
+    if (allDone) {
+      addRecord({
+        'by': seats.first.id,
+        'task': 't1',
+        'on': addId,
+        'change': {'state': 'done', 'result': '已完成'},
+      });
+      addRecord({'by': roomYou, 'finished': 1});
+    }
   }
   if (settled) {
     addRecord({'by': seats.first.id, 'to': [roomYou], 'say': '全部搞定'});
@@ -171,10 +188,30 @@ void main() {
       expect(byId['ext-3']!.baseAgent, 'acp:dsh');
       expect(byId['cl-4']!.isDsh, isFalse);
       expect(byId['cl-4']!.baseAgent, 'claude');
+      final scope = EvaHiveRoomScope(model, HostRef.local);
+      expect(scope.isRoom('sess-room-1', null), isTrue);
+      expect(scope.isRoom('sess-room-1', null, backend: 'acp:agy'), isFalse);
+      expect(scope.isRoom('conv-room-2', null, backend: 'acp:agy'), isTrue);
+      expect(EvaHiveRoomScope(model, remoteHost).isRoom('conv-room-2', null, backend: 'acp:agy'), isFalse);
     });
   });
 
-  group('shouldAutoArchiveHiveRoom', () {
+  group('shouldArchiveHiveSessions', () {
+    const active = AgentArchiveState(loaded: true);
+    const manual = AgentArchiveState(loaded: true, archived: {'hive:r-done'});
+    test('agent-created room cannot archive a reused 1v1 through a previous ledger', () {
+      const seats = [(id: 's1', agent: 'dsh', node: 'local')];
+      final model = _buildModel(devices: [(
+        host: HostRef.local,
+        nodeId: 'local',
+        rooms: {'r-done': _roomLog(seats: seats, openedBy: 'dsh', allDone: true, settled: true)},
+        sessions: [_session(key: 'dsh/existing', agent: 'dsh', room: 'r-done', seat: 's1')],
+      )]);
+      final room = model.room('r-done')!;
+      expect(extractDedicatedRoomSessions(model, room), isEmpty);
+      expect(shouldArchiveHiveSessions(model, room, active), isFalse);
+      expect(shouldArchiveHiveSessions(model, room, manual), isFalse);
+    });
     test('returns true only when finished, settled, and no seat is busy or waiting', () {
       const roomId = 'r-done';
       const seats = [(id: 's1', agent: 'dsh', node: 'local')];
@@ -192,7 +229,8 @@ void main() {
       final runningRoom = runningModel.room(roomId)!;
       expect(runningRoom.finished, isTrue);
       expect(runningRoom.view.settled, isTrue);
-      expect(shouldAutoArchiveHiveRoom(runningModel, runningRoom), isFalse);
+      expect(shouldArchiveHiveSessions(runningModel, runningRoom, active), isFalse);
+      expect(shouldArchiveHiveSessions(runningModel, runningRoom, manual), isFalse);
 
       final unsettledModel = _buildModel(
         devices: [
@@ -207,7 +245,8 @@ void main() {
       final unsettledRoom = unsettledModel.room(roomId)!;
       expect(unsettledRoom.finished, isTrue);
       expect(unsettledRoom.view.settled, isFalse);
-      expect(shouldAutoArchiveHiveRoom(unsettledModel, unsettledRoom), isFalse);
+      expect(shouldArchiveHiveSessions(unsettledModel, unsettledRoom, active), isFalse);
+      expect(shouldArchiveHiveSessions(unsettledModel, unsettledRoom, manual), isTrue);
 
       final settledModel = _buildModel(
         devices: [
@@ -222,11 +261,58 @@ void main() {
       final settledRoom = settledModel.room(roomId)!;
       expect(settledRoom.finished, isTrue);
       expect(settledRoom.view.settled, isTrue);
-      expect(shouldAutoArchiveHiveRoom(settledModel, settledRoom), isTrue);
+      expect(shouldArchiveHiveSessions(settledModel, settledRoom, active), isTrue);
+      expect(shouldArchiveHiveSessions(settledModel, settledRoom, const AgentArchiveState()), isFalse);
+      expect(shouldArchiveHiveSessions(settledModel, settledRoom, manual.copyWith(deleted: {'hive:r-done'})), isFalse);
+
+      // An idle chat with one reply is not complete. A saved manual archive still applies.
+      final tasklessSettled = _buildModel(
+        devices: [
+          (
+            host: HostRef.local,
+            nodeId: 'local',
+            rooms: {roomId: _roomLog(seats: seats, withTask: false, settled: true)},
+            sessions: [_session(key: 'dsh/sess-1', agent: 'dsh', room: roomId, seat: 's1')],
+          ),
+        ],
+      );
+      expect(shouldArchiveHiveSessions(tasklessSettled, tasklessSettled.room(roomId)!, active), isFalse);
+      expect(shouldArchiveHiveSessions(tasklessSettled, tasklessSettled.room(roomId)!, manual), isTrue);
+
+      final tasklessBusy = _buildModel(
+        devices: [
+          (
+            host: HostRef.local,
+            nodeId: 'local',
+            rooms: {roomId: _roomLog(seats: seats, withTask: false, settled: true)},
+            sessions: [_session(key: 'dsh/sess-1', agent: 'dsh', room: roomId, seat: 's1', busy: true)],
+          ),
+        ],
+      );
+      expect(shouldArchiveHiveSessions(tasklessBusy, tasklessBusy.room(roomId)!, manual), isFalse);
     });
   });
 
   group('EvaHiveRoomSessionsState', () {
+    test('a missing receipt is not success and archiving never stops a session', () async {
+      final client = _ArchiveClient();
+      final ids = <String>[];
+      final targets = [
+        for (final id in ['miss', 'confirmed'])
+          HiveDedicatedSession(roomId: 'r', host: HostRef.local, baseAgent: 'dsh', sessionId: id),
+      ];
+      final result = await archiveHiveRoomDedicatedSessions(
+        sessions: targets,
+        clientForHost: (_) => client,
+        archiveAgentKey: (_) async => fail('not an external agent'),
+        onDshArchived: (_, id) => ids.add(id),
+      );
+      expect(client.stops, [false, false]);
+      expect(ids, ['confirmed']);
+      expect(result.archivedKeys, {targets.last.uniqueKey});
+      expect(result.failed, 1);
+    });
+
     test('tracks per-session archiving so empty targets are not marked done and late members get archived', () {
       const s1 = HiveDedicatedSession(
         roomId: 'r1',

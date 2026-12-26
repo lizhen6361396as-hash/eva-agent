@@ -51,6 +51,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   bool _showArchivedRooms = false;
   final ScrollController _scroll = ScrollController();
   final Set<String> _archivingRooms = {};
+  bool _initialSyncScheduled = false;
 
   @override
   void dispose() {
@@ -71,41 +72,48 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   }
 
   void _syncRoomSessions(HiveModel model) {
-    final ledger = ref.read(evaHiveRoomSessionsProvider);
-    if (!ledger.loaded) return;
-    final ledgerCtrl = ref.read(evaHiveRoomSessionsProvider.notifier);
-
     for (final room in model.rooms) {
-      final live = extractDedicatedRoomSessions(model, room);
-      if (live.isNotEmpty && ledger.hasUnrecorded(room.id, live)) {
-        unawaited(ledgerCtrl.record(room.id, live));
+      unawaited(_syncRoom(model, room));
+    }
+  }
+
+  Future<({int archived, int failed})?> _syncRoom(HiveModel model, HiveRoom room) async {
+    final ledger = ref.read(evaHiveRoomSessionsProvider);
+    final archive = ref.read(agentArchiveProvider);
+    if (!ledger.loaded || !archive.loaded || archive.deleted.contains(_roomKey(room.id))) return null;
+    final ledgerCtrl = ref.read(evaHiveRoomSessionsProvider.notifier);
+    final live = extractDedicatedRoomSessions(model, room);
+    if (ledger.hasUnrecorded(room.id, live)) unawaited(ledgerCtrl.record(room.id, live));
+    if (!shouldArchiveHiveSessions(model, room, archive) || !_archivingRooms.add(room.id)) return null;
+    try {
+      final pending = ledger.pendingArchiveFor(
+        room.id,
+        live: live,
+        excludeKeys: collectDisqualifiedSessionKeys(model, roomId: room.id),
+      );
+      if (pending.isEmpty) return (archived: 0, failed: 0);
+      final res = await archiveHiveRoomDedicatedSessions(
+        sessions: pending,
+        clientForHost: (host) => mounted ? _clientForHost(model, host) : null,
+        archiveAgentKey: ref.read(agentArchiveProvider.notifier).archive,
+        onDshArchived: (client, id) {
+          if (mounted) ref.read(sessionsProvider.notifier).confirmArchived(client, id);
+        },
+      );
+      if (!mounted) return null;
+      await ledgerCtrl.markArchivedSessions(room.id, res.archivedKeys);
+      if (mounted && res.dshHostsTouched.contains(ref.read(activeHostProvider))) {
+        unawaited(ref.read(sessionsProvider.notifier).refresh());
       }
-      if (!shouldAutoArchiveHiveRoom(model, room)) continue;
-
-      final excludeKeys = collectDisqualifiedSessionKeys(model, roomId: room.id);
-      final pending = ledger.pendingArchiveFor(room.id, live: live, excludeKeys: excludeKeys);
-      if (pending.isEmpty) continue;
-      if (!_archivingRooms.add(room.id)) continue;
-
-      unawaited(() async {
-        try {
-          final res = await archiveHiveRoomDedicatedSessions(
-            sessions: pending,
-            clientForHost: (host) => _clientForHost(model, host),
-            archiveAgentKey: (k) => ref.read(agentArchiveProvider.notifier).archive(k),
-          );
-          if (!mounted) return;
-          if (res.archivedKeys.isNotEmpty) {
-            await ledgerCtrl.markArchivedSessions(room.id, res.archivedKeys);
-          }
-          if (!mounted) return;
-          if (res.dshHostsTouched.contains(ref.read(activeHostProvider))) {
-            unawaited(ref.read(sessionsProvider.notifier).refresh());
-          }
-        } finally {
-          _archivingRooms.remove(room.id);
-        }
-      }());
+      return (archived: res.archivedKeys.length, failed: res.failed);
+    } finally {
+      _archivingRooms.remove(room.id);
+      // A seat may have arrived while the Host was confirming the first batch.
+      if (mounted) {
+        final latest = ref.read(hiveProvider);
+        final current = latest.room(room.id);
+        if (!identical(model, latest) && current != null) unawaited(_syncRoom(latest, current));
+      }
     }
   }
 
@@ -211,17 +219,30 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 Navigator.of(ctx).pop();
                 if (isArchived) {
                   await ref.read(agentArchiveProvider.notifier).restore(key);
-                } else {
-                  await ref.read(agentArchiveProvider.notifier).archive(key);
-                  if (mounted && _selectedRoomId == room.id) {
+                  if (mounted) {
+                    showBriefNotice(context, '已恢复「$title」');
+                  }
+                  return;
+                }
+                await ref.read(agentArchiveProvider.notifier).archive(key);
+                if (!mounted) return;
+                final model = ref.read(hiveProvider);
+                final current = model.room(room.id);
+                final result = current == null ? null : await _syncRoom(model, current);
+                if (mounted) {
+                  if (_selectedRoomId == room.id) {
                     setState(() {
                       _selectedRoomId = null;
                       _selectedCellId = null;
                     });
                   }
-                }
-                if (mounted) {
-                  showBriefNotice(context, isArchived ? '已恢复「$title」' : '已归档「$title」');
+                  final notice = switch (result) {
+                    null => '已归档「$title」，专属对话待同步',
+                    (archived: 0, failed: 0) => '已归档「$title」',
+                    (archived: final n, failed: 0) => '已归档「$title」及 $n 条专属对话',
+                    (archived: final n, failed: final f) => '已归档「$title」，专属对话已归档 $n 条，$f 条失败',
+                  };
+                  showBriefNotice(context, notice);
                 }
               },
             ),
@@ -232,7 +253,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 Navigator.of(ctx).pop();
                 final previewModel = ref.read(hiveProvider);
                 final previewLedger = ref.read(evaHiveRoomSessionsProvider);
-                final previewDedicated = previewLedger.sessionsFor(
+                final previewDedicated = !hasDedicatedRoomSeats(room) ? const <HiveDedicatedSession>[] : previewLedger.sessionsFor(
                   room.id,
                   live: extractDedicatedRoomSessions(previewModel, room),
                   excludeKeys: collectDisqualifiedSessionKeys(previewModel, roomId: room.id),
@@ -319,7 +340,7 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                 var dshDeleted = 0;
                 var localCleared = 0;
                 var failedSessions = 0;
-                if (choice.deleteDedicated && verifiedDedicated.isNotEmpty) {
+                if (choice.deleteDedicated && hasDedicatedRoomSeats(latestRoom) && verifiedDedicated.isNotEmpty) {
                   final activeHost = ref.read(activeHostProvider);
                   final sessionsCtrl = ref.read(sessionsProvider.notifier);
                   final archiveCtrl = ref.read(agentArchiveProvider.notifier);
@@ -728,11 +749,15 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
     final pal = EvaHivePalette(tokens: tokens, standard: eva.isStandard);
     final model = ref.watch(hiveProvider);
-    ref.watch(evaHiveRoomSessionsProvider);
+    final hiveArchive = ref.watch(agentArchiveProvider);
+    final ledgerLoaded = ref.watch(evaHiveRoomSessionsProvider.select((s) => s.loaded));
+    if (ledgerLoaded && hiveArchive.loaded && !_initialSyncScheduled) {
+      _initialSyncScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncRoomSessions(ref.read(hiveProvider));
+      });
+    }
     ref.listen<HiveModel>(hiveProvider, (_, next) => _syncRoomSessions(next));
-    ref.listen<bool>(evaHiveRoomSessionsProvider.select((s) => s.loaded), (prev, next) {
-      if (next && prev != true) _syncRoomSessions(ref.read(hiveProvider));
-    });
     final liveAgents = ref.watch(agentLiveProvider).value ?? const <AgentLiveSession>[];
     final runningAgy = liveAgents.where((a) => a.backendId == 'acp:agy' && a.status == 'running').length;
     final topPad = MediaQuery.paddingOf(context).top;
@@ -740,7 +765,6 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
 
     final deviceCount = model.devices.isEmpty ? 1 : model.devices.length;
     final agentCells = model.cells.values.where((c) => !c.isYou).toList();
-    final hiveArchive = ref.watch(agentArchiveProvider);
     final allRooms = [...model.rooms]..sort((a, b) => b.last.compareTo(a.last));
     final activeRooms = hiveArchive.loaded
         ? allRooms.where((r) => !hiveArchive.isHidden(_roomKey(r.id))).toList()

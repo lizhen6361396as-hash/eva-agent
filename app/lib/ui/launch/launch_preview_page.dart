@@ -43,7 +43,7 @@ Future<void> showLaunchPreview(BuildContext context, {CustomLaunch? custom, Laun
     custom: custom,
     native: false,
   );
-  if (custom != null) unawaited(controller.openMedia(size * dpr));
+  if (controller.custom != null) unawaited(controller.openMedia(size * dpr));
   await navigator.push(
     PageRouteBuilder<void>(
       opaque: true,

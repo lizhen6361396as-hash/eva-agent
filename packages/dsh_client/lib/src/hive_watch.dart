@@ -172,6 +172,9 @@ class HiveWatch {
     final host = _channel._feeds.host!;
     _stopNodes ??= _channel._feeds.node.listenNodes((_) => _syncNeighbours());
     if (host == _host) {
+      for (final id in _rooms.keys.toList(growable: false)) {
+        _followRoom(id);
+      }
       _syncNeighbours();
       return true; // what was followed goes on by itself
     }
@@ -319,7 +322,7 @@ class HiveWatch {
       for (final entry in entries) {
         if (RoomRecord.fromJson(entry.body, host: () => asString(_here['id'])) case final record?) log.know(record);
       }
-    }, onGone: () {});
+    }, onGone: () => _feeds.remove('t/$id'));
   }
 
   /// The Host forgot this room: stop following it, so it stays gone like the Host has it.
@@ -518,8 +521,10 @@ class HiveWatch {
   }
 
   /// Puts a task on the list, for anybody or for the seat [to].
-  Future<void> addTask(String room, String title, {String? to}) =>
-      _channel.request('room-add', {'room': room, 'title': title, 'to': ?to});
+  Future<void> addTask(String room, String title, {String? to}) async {
+    await _channel.request('room-add', {'room': room, 'title': title, 'to': ?to});
+    if (!_closed && _host != null) _followRoom(room);
+  }
 
   Future<void> assign(String room, String task, String to) =>
       _channel.request('room-assign', {'room': room, 'task': task, 'to': to});

@@ -19,6 +19,7 @@ import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/session_attention_state.dart';
+import '../../state/session_list_refresh.dart';
 import '../../state/sessions_state.dart';
 import '../chat/agent_chat_screen.dart';
 import '../chat/chat_screen.dart';
@@ -62,9 +63,10 @@ class EvaInboxTab extends ConsumerStatefulWidget {
   ConsumerState<EvaInboxTab> createState() => _EvaInboxTabState();
 }
 
-/// DSH 会话最终使用的模型（raw 里任一种命名）；没有就是空串，
-/// 绝不默认成某个模型（缺模型时图标走通用星标）。
+/// 已经使用过的模型优先于下轮选择；旧 Host 才从顶层字段读取。
 String evaDshSessionModel(SessionSummary session) => [
+  session.projections.lastUsedModel?.model,
+  session.projections.nextModel?.model,
   session.raw['model'],
   session.raw['modelId'],
   session.raw['modelName'],
@@ -372,6 +374,9 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     final runtimePhase = ref.watch(localRuntimeProvider.select((r) => r.status.phase));
     final connected = conn != null;
     final sessions = ref.watch(sessionsProvider).value ?? const <SessionSummary>[];
+    if (_showArchived && TickerMode.valuesOf(context).enabled) {
+      ref.watch(sessionListRefreshProvider(SessionArchiveFilter.archived));
+    }
     final archivedDshSessions = ref.read(sessionsProvider.notifier).archivedSessions;
     final agentArchive = ref.watch(agentArchiveProvider);
     final pendingMap = ref.watch(pendingInteractionsProvider);
@@ -383,8 +388,7 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     final hiveModel = ref.watch(hiveProvider);
 
     // Shared with the home counter so a Hive room session never counts as a 1v1 chat.
-    final hiveRoomScope = EvaHiveRoomScope(hiveModel);
-    bool isHiveRoomConversation(String sessionId, String? rawTitle) => hiveRoomScope.isRoom(sessionId, rawTitle);
+    final hiveRoomScope = EvaHiveRoomScope(hiveModel, ref.watch(activeHostProvider));
 
     // Unified 1v1 Single-Chat entries ONLY (STRICTLY ZERO Hive rooms!)
     final filterId = widget.agentFilterId;
@@ -426,11 +430,11 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     // 1) Built-in DSH / DeepSeek 1v1 sessions (active + archived)
     if (filterId == null || filterId == 'dsh') {
       for (final s in sessions.where((s) => s.parentSessionId == null)) {
-        if (isHiveRoomConversation(s.sessionId, s.title)) continue;
+        if (hiveRoomScope.isRoom(s.sessionId, s.title)) continue;
         activeEntries.add(buildDshEntry(s, archived: false));
       }
       for (final s in archivedDshSessions.where((s) => s.parentSessionId == null)) {
-        if (isHiveRoomConversation(s.sessionId, s.title)) continue;
+        // The Host has archived this individual session, not the room itself.
         archivedEntries.add(buildDshEntry(s, archived: true));
       }
     }
@@ -439,11 +443,11 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
     if (filterId == null || filterId != 'dsh') {
       for (final a in liveAgents) {
         if (filterId != null && a.backendId != filterId) continue;
-        if (isHiveRoomConversation(a.sessionId, a.title)) continue;
         liveAgentSessionKeys.add('${a.backendId}:${a.sessionId}');
         final key = 'agent:${a.backendId}:${a.sessionId}';
         if (agentArchive.deleted.contains(key)) continue;
         final isArch = agentArchive.archived.contains(key);
+        if (!isArch && hiveRoomScope.isRoom(a.sessionId, a.title, backend: a.backendId)) continue;
         final cleanAgentTitle = a.title == null ? '' : withoutAppNotes(a.title!).trim();
         final title = cleanAgentTitle.isNotEmpty ? cleanAgentTitle : a.backendId;
         final model = evaLiveAgentModel(a, cachedAgents);
@@ -487,10 +491,10 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
       for (final c in cachedAgents) {
         if (filterId != null && c.backendId != filterId) continue;
         if (liveAgentSessionKeys.contains('${c.backendId}:${c.session.id}')) continue;
-        if (isHiveRoomConversation(c.session.id, c.session.title)) continue;
         final key = 'agent:${c.backendId}:${c.session.id}';
         if (agentArchive.deleted.contains(key)) continue;
         final isArch = agentArchive.archived.contains(key);
+        if (!isArch && hiveRoomScope.isRoom(c.session.id, c.session.title, backend: c.backendId)) continue;
         final cleanCachedTitle = withoutAppNotes(c.session.title).trim();
         final title = cleanCachedTitle.isNotEmpty ? cleanCachedTitle : '${c.backendLabel} 历史对话';
         late final EvaInboxEntry entry;
@@ -644,31 +648,30 @@ class _EvaInboxTabState extends ConsumerState<EvaInboxTab> {
                           ),
                         ),
 
-                      if (archivedEntries.isNotEmpty || _showArchived)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                          child: Row(
-                            children: [
-                              ChoiceChip(
-                                label: Text('全部对话 (${activeEntries.length})'),
-                                selected: !_showArchived,
-                                onSelected: (_) => setState(() {
-                                  _showArchived = false;
-                                  _selectedKeys.clear();
-                                }),
-                              ),
-                              const SizedBox(width: 8),
-                              ChoiceChip(
-                                label: Text('已归档 (${archivedEntries.length})'),
-                                selected: _showArchived,
-                                onSelected: (_) => setState(() {
-                                  _showArchived = true;
-                                  _selectedKeys.clear();
-                                }),
-                              ),
-                            ],
-                          ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                        child: Row(
+                          children: [
+                            ChoiceChip(
+                              label: Text('全部对话 (${activeEntries.length})'),
+                              selected: !_showArchived,
+                              onSelected: (_) => setState(() {
+                                _showArchived = false;
+                                _selectedKeys.clear();
+                              }),
+                            ),
+                            const SizedBox(width: 8),
+                            ChoiceChip(
+                              label: Text('已归档 (${archivedEntries.length})'),
+                              selected: _showArchived,
+                              onSelected: (_) => setState(() {
+                                _showArchived = true;
+                                _selectedKeys.clear();
+                              }),
+                            ),
+                          ],
                         ),
+                      ),
 
                       if (totalPending > 0 && !_showArchived)
                         Builder(

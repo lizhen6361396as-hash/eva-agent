@@ -118,4 +118,40 @@ void main() {
     expect(colors.first, pal.amber);
     expect(colors.last, isNot(pal.amber));
   });
+
+  testWidgets('folded board unfolds and reveals a newly added agent task', (tester) async {
+    usePhoneView(tester);
+    final watch = _Watch();
+    final sources = hiveSampleAcross(watch: watch);
+    final board = ValueNotifier(HiveModel.of(sources));
+    addTearDown(board.dispose);
+    await tester.pumpWidget(
+      testApp(
+        ValueListenableBuilder<HiveModel>(
+          valueListenable: board,
+          builder: (context, model, _) => Scaffold(
+            body: RoomBoard(room: model.room('r9')!, model: model, now: hiveNow, most: 180, folded: true),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(RoomTaskList), findsNothing);
+    const agentTaskTitle = '代理新增的子任务';
+    final agentAdded = RoomRecord.fromJson({
+      'id': '102.pc.102',
+      'at': [102, 'pc'],
+      'time': hiveNow + 1000,
+      'by': 'codex',
+      'add': {'id': 't5', 'title': agentTaskTitle, 'steps': [], 'needs': []},
+    }, host: () => 'pc')!;
+    sources.first.view.rooms['r9']!.know(agentAdded);
+    board.value = HiveModel.of(sources);
+    // The live task indicator repeats. Advance the reveal, not the entire ticker tree.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(tester.widget<RoomTaskList>(find.byType(RoomTaskList)).initialTask, 't5');
+    expect(find.text(agentTaskTitle).hitTestable(), findsOneWidget);
+  }, skip: !evaUiBuild);
 }

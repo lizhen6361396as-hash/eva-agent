@@ -80,10 +80,16 @@ class HiveDedicatedSession {
   return (baseAgent: baseAgent, sessionId: sessionId);
 }
 
+/// Agent-created rooms may seat an existing conversation by key. The feed
+/// cannot distinguish such a seat from one newly created for that room.
+bool hasDedicatedRoomSeats(HiveRoom room) =>
+    room.view.records.where((r) => r.json['open'] != null).firstOrNull?.by == roomYou;
+
 /// Extracts only sessions strictly bound to [room]'s own seats (`s.room == room.id` and
 /// `s.seat` matches a seat in `room.view.seats` on the matching node), excluding any
 /// session shared with or rebound to another room.
 List<HiveDedicatedSession> extractDedicatedRoomSessions(HiveModel model, HiveRoom room) {
+  if (!hasDedicatedRoomSeats(room)) return const [];
   final invalidKeys = collectDisqualifiedSessionKeys(model, roomId: room.id);
   final seen = <String>{};
   final out = <HiveDedicatedSession>[];
@@ -131,10 +137,12 @@ Set<String> collectDisqualifiedSessionKeys(HiveModel model, {required String roo
   return keys;
 }
 
-/// True only when all tasks in [room] are done, the closing reply has settled,
-/// and no member session of [room] is still busy or waiting for input.
-bool shouldAutoArchiveHiveRoom(HiveModel model, HiveRoom room) {
-  if (!room.finished || !room.view.settled) return false;
+/// A reply settles a chat turn, not the room. Only a manual archive may
+/// bypass task completion, including when restoring the ledger on startup.
+bool shouldArchiveHiveSessions(HiveModel model, HiveRoom room, AgentArchiveState archive) {
+  final key = 'hive:${room.id}';
+  if (!archive.loaded || archive.deleted.contains(key) || !hasDedicatedRoomSeats(room)) return false;
+  if (!archive.archived.contains(key) && !(room.finished && room.view.settled)) return false;
   for (final device in model.devices) {
     for (final session in device.view.sessions) {
       if (session.room == room.id && (session.busy || session.waiting)) {
@@ -337,6 +345,7 @@ Future<({Set<String> archivedKeys, int failed, Set<HostRef> dshHostsTouched})>
   required List<HiveDedicatedSession> sessions,
   required DshClient? Function(HostRef host) clientForHost,
   required Future<void> Function(String agentArchiveKey) archiveAgentKey,
+  required void Function(DshClient client, String sessionId) onDshArchived,
 }) async {
   final archivedKeys = <String>{};
   final dshHostsTouched = <HostRef>{};
@@ -349,9 +358,14 @@ Future<({Set<String> archivedKeys, int failed, Set<HostRef> dshHostsTouched})>
         continue;
       }
       try {
-        await client.archiveSession(s.sessionId, stopActivity: false);
+        final ids = await client.archiveSession(s.sessionId, stopActivity: false);
+        if (!ids.contains(s.sessionId)) {
+          failed++;
+          continue;
+        }
         archivedKeys.add(s.uniqueKey);
         dshHostsTouched.add(s.host);
+        onDshArchived(client, s.sessionId);
       } catch (_) {
         failed++;
       }

@@ -27,6 +27,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../state/eva_ui_state.dart' show evaUiBuild;
 import 'custom_launch.dart';
 import 'launch_media.dart';
 import 'startup_trace.dart';
@@ -205,11 +206,20 @@ enum LaunchPhase {
 class LaunchController extends ChangeNotifier {
   LaunchController({
     required this.snapshot,
-    this.custom,
+    CustomLaunch? custom,
     this.channel = const LaunchChannel(),
     this.handOverWait = const Duration(milliseconds: 700),
     this.native = true,
-  });
+  }) : custom = custom ?? (evaUiBuild ? _evaDefault(snapshot.dark) : null);
+
+  // Resolve at launch, not on first install. Upgrades keep explicit media and
+  // follow the system palette again when the user switches back to default.
+  static CustomLaunch _evaDefault(bool dark) => CustomLaunch(
+    kind: LaunchMediaKind.animation,
+    path: dark ? 'assets/eva/eva-splash-command.gif' : 'assets/eva/eva-splash-archive.gif',
+    width: 480,
+    height: 1066,
+  );
 
   /// This cold start's launch screen; null once it is gone or when there is none.
   static final active = ValueNotifier<LaunchController?>(null);
@@ -297,7 +307,7 @@ class LaunchController extends ChangeNotifier {
       }
       final controller = LaunchController(snapshot: snapshot, custom: custom, channel: channel);
       channel.listen(controller.handOver);
-      if (custom != null) unawaited(controller.openMedia(screen ?? _screen()));
+      if (controller.custom != null) unawaited(controller.openMedia(screen ?? _screen()));
       active.value = controller;
       return controller;
     } catch (_) {

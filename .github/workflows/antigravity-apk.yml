@@ -52,6 +52,10 @@ jobs:
         working-directory: app
         run: flutter pub get
 
+      - name: 蜂群任务订阅回归
+        working-directory: packages/dsh_client
+        run: dart pub get && dart test test/hive_watch_test.dart
+
       - name: 静态分析与核心单测门禁
         working-directory: app
         run: |
@@ -59,6 +63,11 @@ jobs:
           flutter analyze --no-fatal-infos \
             lib/app.dart \
             lib/eva/ \
+            lib/launch/launch_media.dart \
+            lib/launch/launch_state.dart \
+            lib/ui/launch/launch_preview_page.dart \
+            lib/state/sessions_state.dart \
+            lib/ui/hive/room_board.dart \
             lib/state/appearance_state.dart \
             lib/state/eva_ui_state.dart \
             lib/state/hive_state.dart \
@@ -91,7 +100,10 @@ jobs:
             test/update/mirror_config_test.dart \
             test/update/update_launch_check_test.dart \
             test/update/update_state_test.dart
-          flutter test --dart-define=DSH_EVA_BUILD=1 test/eva/eva_room_board_test.dart
+          flutter test --dart-define=DSH_EVA_BUILD=1 \
+            test/eva/eva_cold_launch_test.dart \
+            test/eva/eva_hive_room_sessions_test.dart \
+            test/eva/eva_room_board_test.dart
 
       - name: 取出官方 2.1.0 运行时并合入多 Agent/蜂巢桥
         env:
