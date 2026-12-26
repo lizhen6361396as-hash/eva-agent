@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../../launch/custom_launch.dart';
 import '../../launch/launch_import.dart';
 import '../../state/eva_ui_state.dart';
+import '../../state/launch_screen_state.dart';
 import '../common/brief_notice.dart';
 import '../settings/settings_widgets.dart';
+import 'eva_splash_page.dart';
 
 Future<Directory> _evaCustomMediaDirectory() async {
   final base = await getApplicationSupportDirectory();
@@ -110,10 +113,32 @@ class _EvaAppearanceSectionState extends ConsumerState<EvaAppearanceSection> {
     final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     final highContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
     final activePack = state.activePack;
+    final launch = ref.watch(customLaunchProvider).value;
+    final launchLabel = launch == null || !launch.on
+        ? 'EVA 默认'
+        : switch (launch.kind) {
+            LaunchMediaKind.image => '静态图片',
+            LaunchMediaKind.animation => '动图',
+            LaunchMediaKind.video => '短视频',
+          };
 
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
+        SettingsSection(
+          title: '开屏动画',
+          children: [
+            SettingsTile(
+              icon: Icons.movie_filter_outlined,
+              title: '启动开屏',
+              subtitle: '从在线资源选择开屏动画，或接入自己的静态图片',
+              value: Text(launchLabel),
+              onTap: () => unawaited(
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const EvaSplashPage())),
+              ),
+            ),
+          ],
+        ),
         SettingsSection(
           title: 'EVA NERV 视觉模式',
           children: [

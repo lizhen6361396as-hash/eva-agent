@@ -85,14 +85,14 @@ object PhoneToolCatalog {
         Tool(
             OPEN,
             // l10n:keep agent tool catalog
-            "尝试打开应用或链接（app 或 url 二选一）。background:true 仅用于在后台屏打开应用（需用户开通不打扰模式）；可读取时返回新屏幕。启动回话不表示目标业务已经完成。",
+            "尝试打开应用或链接（app 或 url 二选一）。不打扰模式用 app 和 background:true，后台不可用时停止，不自动切主屏。可读取时返回新屏幕。启动回话不表示目标业务已经完成。",
             linkedMapOf(
                 // l10n:keep agent tool catalog
                 "app" to str("包名或应用名"),
                 // l10n:keep agent tool catalog
                 "url" to str("网址或深链"),
                 // l10n:keep agent tool catalog
-                "background" to bool("在后台屏打开"),
+                "background" to bool("在后台屏打开应用；EVA 选择不打扰模式时省略也优先后台"),
             ),
             emptyList(),
         ),
@@ -173,14 +173,14 @@ object PhoneToolCatalog {
         Tool(
             SCREEN,
             // l10n:keep agent tool catalog
-            "读当前屏幕：每行一个元素，[编号] 只在本屏有效。detail:true 附坐标，结果可能截断；image:true 请求截图，安全或能力限制时可能不附图（主屏可带编号，后台图不带编号）；background:true 读后台屏。元素少或为空不表示页面安全；本机文字识别不可用时按回话提示处理，无法核对目标就 handoff。",
+            "读当前屏幕：每行一个元素，[编号] 只在本屏有效。detail:true 附坐标，结果可能截断；image:true 请求截图，安全或能力限制时可能不附图（主屏可带编号，后台图不带编号）；background:true 读后台屏。后台无画面时停止操作，不自动改读主屏。元素少或为空不表示页面安全；本机文字识别不可用时按回话提示处理，无法核对目标就 handoff。",
             linkedMapOf(
                 // l10n:keep agent tool catalog
                 "detail" to bool("附上已返回元素的坐标，不保证完整页面"),
                 // l10n:keep agent tool catalog
                 "image" to bool("请求附带截图；可能因安全或能力限制省略"),
                 // l10n:keep agent tool catalog
-                "background" to bool("读后台屏（不打扰模式）"),
+                "background" to bool("读后台屏（不打扰模式）；EVA 省略时沿用本任务选屏"),
             ),
             emptyList(),
         ),
@@ -242,7 +242,7 @@ object PhoneToolCatalog {
             // l10n:keep agent tool catalog
             "按系统键（back / home / recents / notifications），返回新屏幕。",
             // l10n:keep agent tool catalog
-            linkedMapOf("key" to enum(KEYS, "按键"), "screen" to str("屏幕号；省略时作用于主屏")),
+            linkedMapOf("key" to enum(KEYS, "按键"), "screen" to str("屏幕号；后台屏只支持 back，请传当前后台屏号，如 b3")),
             listOf("key"),
         ),
         Tool(
@@ -305,7 +305,7 @@ object PhoneToolCatalog {
             "可预见的读屏和动作合用本机计划，最多30步，尽量带expect。开头读屏可作read第一步；只有一两个动作、下一步不依赖读屏判断时也打包run，需看屏判断才停下。停下后按最后屏修订剩余步骤，未知结果不重试。也可用skill名字和params执行已有脚本。",
             linkedMapOf(
                 // l10n:keep agent tool catalog
-                "screen" to enum(listOf("main", "background"), "普通计划的屏幕，默认main"),
+                "screen" to enum(listOf("main", "background"), "普通计划的屏幕；不打扰模式选 background，后台点击、输入、滚动、返回和读屏都用同一屏"),
                 // l10n:keep agent tool catalog
                 "steps" to linkedMapOf("type" to "array", "items" to linkedMapOf("type" to "object"),
                     "description" to "每步do:open(app/url二选一)、tap(on,可long)、type(text,可on/submit，省略on整框设置当前焦点)、scroll(dir)、key(key)、wait(until)、collect(on,可max_pages/until停止文字)、read。on为{text/desc/view_id/role/in/index}合取选择器或{screen,id}；index从0起，in须唯一。条件：{exists:on}/{gone:on}/{app:包名}/{changed:true}/{text_equals:{on,text}}/{any:[条件]}/{all:[条件]}。每步可expect、optional(只跳缺失目标)、timeout_ms(等待1–60000ms)。"),

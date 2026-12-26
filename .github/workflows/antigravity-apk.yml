@@ -62,6 +62,7 @@ jobs:
             lib/state/appearance_state.dart \
             lib/state/eva_ui_state.dart \
             lib/state/hive_state.dart \
+            lib/state/launch_screen_state.dart \
             lib/state/update_state.dart \
             lib/ui/eva/ \
             lib/ui/chat/chat_screen.dart \
@@ -83,6 +84,8 @@ jobs:
           flutter test \
             test/eva/eva_pack_test.dart \
             test/eva/eva_memory_and_router_test.dart \
+            test/eva/eva_splash_catalog_test.dart \
+            test/eva/eva_splash_adopt_test.dart \
             test/update/mirror_config_test.dart \
             test/update/update_launch_check_test.dart \
             test/update/update_state_test.dart

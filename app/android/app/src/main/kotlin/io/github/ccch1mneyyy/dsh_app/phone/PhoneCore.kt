@@ -22,6 +22,8 @@ interface PhoneEnv {
     val installedPackage: String get() = SafetyRules.OWN_PACKAGE
     /** The master switch. */
     fun enabled(): Boolean
+    val followTaskDisplay: Boolean get() = false
+    fun preferBackground(): Boolean = false
     fun policies(): PhonePolicies
     fun isLocked(): Boolean
     fun gate(): UserGate?
@@ -131,6 +133,19 @@ class PhoneCore(
     private val runtimeFrames = mutableMapOf<PhoneScreen, SeenFrame>()
     private val publishedFrames = mutableMapOf<PhoneScreen, SeenFrame>()
     @Volatile private var observedScreen: Pair<PhoneTasks.Owner, PhoneScreen>? = null
+    internal val displayRoute = PhoneScreenRoute()
+
+    private fun routed(name: String, args: Args, owner: PhoneTasks.Owner?): Args =
+        if (env.followTaskDisplay) displayRoute.defaults(name, args, owner, env::preferBackground) else args
+
+    private fun rememberDisplay(call: PreparedCall) {
+        if (!env.followTaskDisplay || call.screens.isEmpty() || call.name == PhoneToolCatalog.HANDOFF ||
+            call.name == PhoneToolCatalog.ANDROID_SHELL) return
+        val target = if (call.borrowsMainForBackgroundOpen) PhoneScreen.BACKGROUND else call.screens.singleOrNull() ?: return
+        tasks.runIfCurrent(call.owner) { displayRoute.select(call.owner, target) }
+    }
+
+    internal fun defaultScreen() = displayRoute.selected(tasks.activeOwner()) ?: lastObservedScreen()
 
     /** The current task's last returned screen; a task without an observation starts on MAIN. */
     fun lastObservedScreen(): PhoneScreen {
@@ -332,7 +347,9 @@ class PhoneCore(
                              exactOpenPackage: Boolean = false, remainingMs: () -> Long = { MAX_TOTAL_MS }): Either<ToolOutput, PreparedCall> {
         val completion = planCompletion(name)
         val result = try { ownedPlanPreparation(name, owner) {
-            prepare(name, Args(args.toMap()), owner, completion = completion, exactOpenPackage = exactOpenPackage)
+            val input = Args(args.toMap())
+            prepare(name, if (exactOpenPackage) input else routed(name, input, owner), owner,
+                completion = completion, exactOpenPackage = exactOpenPackage)
         } }
         catch (_: InterruptedException) { Thread.currentThread().interrupt(); Either.Left(stoppedOut(name)) }
         catch (e: Exception) { Either.Left(failedOut(name, e)) }
@@ -348,7 +365,7 @@ class PhoneCore(
                 tasks.touch(owner)
                 Either.Left(output(name, owner, visible))
             }
-            is Either.Right -> result
+            is Either.Right -> result.also { rememberDisplay(it.value) }
         }
     }
 
@@ -660,7 +677,7 @@ class PhoneCore(
         }
     }
 
-    private fun execute(name: String, a: Args, scope: SerialWorker.Scope, callOwner: AtomicReference<PhoneTasks.Owner?>,
+    private fun execute(name: String, input: Args, scope: SerialWorker.Scope, callOwner: AtomicReference<PhoneTasks.Owner?>,
                         prepared: PreparedCall?, progress: ((WorkerCheckpoint) -> Unit)? = null,
                         systemReceipt: ((Out) -> Unit)? = null,
                         completion: PlanCallCompletion? = null, deadline: DispatchDeadline, deadlineElapsedMs: Long?): Out {
@@ -689,6 +706,7 @@ class PhoneCore(
             if (!current(owner)) return stoppedOut(name)
             // MAIN already excludes other app holders. Resolve again after waiting for it,
             // keeping the originally selected package if its label or launcher has changed.
+            val a = prepared?.args ?: routed(name, input, owner)
             val refreshMain = name == PhoneToolCatalog.INTENT ||
                 (name == PhoneToolCatalog.OPEN && a.bool("background") != true)
             val call = if (prepared != null && !refreshMain) prepared else when (
@@ -698,6 +716,7 @@ class PhoneCore(
                 is Either.Right -> result.value
             }
             if (!current(owner)) return stoppedOut(name)
+            if (prepared == null) rememberDisplay(call)
             if (call.replay != null) return replay(call, scope, owner)
             return when (name) {
                 PhoneToolCatalog.ANDROID_SHELL -> androidShell(a, scope, owner)
@@ -758,7 +777,7 @@ class PhoneCore(
         if (!a.onlyKeys(*allowed)) throw PlanParseException(name, "单步文字定位包含未知字段；完整计划请使用run") // l10n:keep
         if (a.provided("id")) throw PlanParseException(parameter, "文字定位不能与id同时使用") // l10n:keep
         val text = a.strictText(parameter) ?: throw PlanParseException(parameter, "需要目标文字字符串") // l10n:keep
-        val which = if (!a.provided("screen")) lastObservedScreen() else when (val route = routeScreenId(a.str("screen"))) {
+        val which = if (!a.provided("screen")) defaultScreen() else when (val route = routeScreenId(a.str("screen"))) {
             is Either.Left -> throw PlanParseException("screen", route.value)
             is Either.Right -> route.value
         }
@@ -1758,6 +1777,11 @@ class PhoneCore(
                         selectedApp: AppEntry? = null, completion: PlanCallCompletion? = null,
                         exactOpenPackage: Boolean = false): Either<Out, PreparedCall> {
         if (!current(owner)) return Either.Left(stoppedOut(name))
+        // A failed package lookup must not redirect the next screenshot to the user's display.
+        if (env.followTaskDisplay && (name == PhoneToolCatalog.OPEN && a.bool("background") == true ||
+                name == PhoneToolCatalog.RUN && a.str("screen") == "background")) {
+            tasks.runIfCurrent(owner) { displayRoute.select(owner, PhoneScreen.BACKGROUND) }
+        }
         if (name == PhoneToolCatalog.RUN || name in LITERAL_TOOLS && a.provided(literalParameter(name))) {
             val plan = try { parseRuntimePlan(name, a, owner, completion) } catch (e: PlanParseException) {
                 return Either.Left(Out(e.message ?: "计划参数不正确。", error = true, decision = "refused:arguments")) // l10n:keep
@@ -2197,10 +2221,13 @@ class PhoneCore(
 
     /** Admission uses the same argument coercion and routing as the actual tool body. */
     fun requiredScreens(name: String, args: Map<String, Any?>): Either<String, List<PhoneScreen>> {
-        return requiredScreens(name, Args(args))
+        return requiredScreens(name, routed(name, Args(args), tasks.activeOwner()))
     }
 
     private fun requiredScreens(name: String, a: Args): Either<String, List<PhoneScreen>> {
+        if (env.followTaskDisplay && (name == PhoneToolCatalog.SCREEN || name == PhoneToolCatalog.OPEN) &&
+            a.provided("background") && a.bool("background") == null)
+            return Either.Left("background 需要明确的 true 或 false，未选择屏幕。") // l10n:keep agent tool result
         if (name == PhoneToolCatalog.RUN || name in LITERAL_TOOLS && a.provided(literalParameter(name))) return try {
             Either.Right(planScreens(parseRuntimePlan(name, a)))
         } catch (e: PlanParseException) { Either.Left(e.message ?: "计划参数不正确。") } // l10n:keep
@@ -2218,7 +2245,9 @@ class PhoneCore(
             PhoneToolCatalog.COLLECT, PhoneToolCatalog.KEY, FOCUS_TEXT -> {
                 val parameter = actionScreenParameter(name)
                 val id = a.str(parameter)
-                if (name == PhoneToolCatalog.KEY && id == null) Either.Right(listOf(PhoneScreen.MAIN))
+                if (name == PhoneToolCatalog.KEY && id == null && displayRoute.background(tasks.activeOwner()))
+                    Either.Left("后台按返回键请显式传入当前后台屏号，如 b3；未在主屏按键。") // l10n:keep agent tool result
+                else if (name == PhoneToolCatalog.KEY && id == null) Either.Right(listOf(PhoneScreen.MAIN))
                 else when (val route = routeScreenId(id, name)) {
                     is Either.Left -> route
                     is Either.Right -> Either.Right(listOf(route.value))
@@ -2367,6 +2396,7 @@ class PhoneCore(
                         }
                         publishedFrames[screen] = SeenFrame(owner, entry.driver, snapshot.id, frame, entry.previous, context)
                         observedScreen = owner to screen
+                        if (env.followTaskDisplay) displayRoute.select(owner, screen)
                     }
                 }
             }
@@ -3110,6 +3140,7 @@ class PhoneCore(
             HandoffResult.CONTINUE -> {
                 skillTrace.handoffContinued(owner)
                 lastScreen = PhoneScreen.MAIN
+                if (env.followTaskDisplay) tasks.runIfCurrent(owner) { displayRoute.select(owner, PhoneScreen.MAIN) }
                 val screen = mainScreenAfter(owner)
                 if (!current(owner)) return stoppedOut("handoff")
                 if (explicit && (screen == null || screen.hidden || screen.secure)) {

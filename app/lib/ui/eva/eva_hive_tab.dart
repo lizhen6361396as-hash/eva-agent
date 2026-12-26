@@ -1,16 +1,22 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:dsh_client/dsh_client.dart' show AgentLiveSession;
+import 'package:dsh_client/dsh_client.dart' show AgentLiveSession, DshClient;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../eva/eva_cached_agent_sessions.dart' show evaAgentHistoryVersionProvider;
+import '../../eva/eva_hive_room_sessions.dart';
 import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/agent_archive_state.dart';
 import '../../state/agent_live_state.dart';
+import '../../state/agent_transcript_cache.dart';
+import '../../state/connection_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
+import '../../state/hosts_state.dart';
+import '../../state/sessions_state.dart';
 import '../common/brief_notice.dart';
 import '../hive/hive_bits.dart' show roomStatus, hiveEventText, hiveAgo;
 import '../hive/hive_front.dart';
@@ -44,11 +50,63 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
   String? _selectedRoomId;
   bool _showArchivedRooms = false;
   final ScrollController _scroll = ScrollController();
+  final Set<String> _archivingRooms = {};
 
   @override
   void dispose() {
     _scroll.dispose();
     super.dispose();
+  }
+
+  DshClient? _clientForHost(HiveModel model, HostRef host) {
+    for (final device in model.devices) {
+      if (device.direct && device.host == host && device.client != null) {
+        return device.client;
+      }
+    }
+    if (ref.read(activeHostProvider) == host) {
+      return ref.read(activeConnectionProvider).value?.client;
+    }
+    return null;
+  }
+
+  void _syncRoomSessions(HiveModel model) {
+    final ledger = ref.read(evaHiveRoomSessionsProvider);
+    if (!ledger.loaded) return;
+    final ledgerCtrl = ref.read(evaHiveRoomSessionsProvider.notifier);
+
+    for (final room in model.rooms) {
+      final live = extractDedicatedRoomSessions(model, room);
+      if (live.isNotEmpty && ledger.hasUnrecorded(room.id, live)) {
+        unawaited(ledgerCtrl.record(room.id, live));
+      }
+      if (!shouldAutoArchiveHiveRoom(model, room)) continue;
+
+      final excludeKeys = collectDisqualifiedSessionKeys(model, roomId: room.id);
+      final pending = ledger.pendingArchiveFor(room.id, live: live, excludeKeys: excludeKeys);
+      if (pending.isEmpty) continue;
+      if (!_archivingRooms.add(room.id)) continue;
+
+      unawaited(() async {
+        try {
+          final res = await archiveHiveRoomDedicatedSessions(
+            sessions: pending,
+            clientForHost: (host) => _clientForHost(model, host),
+            archiveAgentKey: (k) => ref.read(agentArchiveProvider.notifier).archive(k),
+          );
+          if (!mounted) return;
+          if (res.archivedKeys.isNotEmpty) {
+            await ledgerCtrl.markArchivedSessions(room.id, res.archivedKeys);
+          }
+          if (!mounted) return;
+          if (res.dshHostsTouched.contains(ref.read(activeHostProvider))) {
+            unawaited(ref.read(sessionsProvider.notifier).refresh());
+          }
+        } finally {
+          _archivingRooms.remove(room.id);
+        }
+      }());
+    }
   }
 
   String _roomKey(String roomId) => 'hive:$roomId';
@@ -172,30 +230,128 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               title: const Text('删除群聊', style: TextStyle(color: Colors.redAccent)),
               onTap: () async {
                 Navigator.of(ctx).pop();
-                final confirmed = await showDialog<bool>(
+                final previewModel = ref.read(hiveProvider);
+                final previewLedger = ref.read(evaHiveRoomSessionsProvider);
+                final previewDedicated = previewLedger.sessionsFor(
+                  room.id,
+                  live: extractDedicatedRoomSessions(previewModel, room),
+                  excludeKeys: collectDisqualifiedSessionKeys(previewModel, roomId: room.id),
+                );
+                final hasDsh = previewDedicated.any((s) => s.isDsh);
+                final hasExternal = previewDedicated.any((s) => !s.isDsh);
+                final cascadeSubtitle = hasDsh && hasExternal
+                    ? '仅清理本群创建的专属会话（DSH 经主机删除，外部 Agent 仅清理本机记录），保留共享与原有对话'
+                    : hasDsh
+                        ? '仅删除本群创建的 DSH 专属会话，保留共享与原有对话'
+                        : '仅清理本群创建的外部 Agent 本机记录（不删远端），保留共享与原有对话';
+                var deleteDedicated = false;
+                final choice = await showDialog<({bool confirmed, bool deleteDedicated})>(
                   context: context,
-                  builder: (dCtx) => AlertDialog(
-                    title: const Text('删除协作群'),
-                    content: Text('确定删除群聊「$title」？若有运行中的成员将先自动停止，删除后无法恢复。'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.of(dCtx).pop(false), child: const Text('取消')),
-                      FilledButton(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-                        onPressed: () => Navigator.of(dCtx).pop(true),
-                        child: const Text('删除'),
+                  builder: (dCtx) => StatefulBuilder(
+                    builder: (dCtx, setDialogState) => AlertDialog(
+                      title: const Text('删除协作群'),
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('确定删除群聊「$title」？若有运行中的成员将先自动停止，删除后无法恢复。'),
+                          if (previewDedicated.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            CheckboxListTile(
+                              value: deleteDedicated,
+                              contentPadding: EdgeInsets.zero,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              title: Text('同时清理 ${previewDedicated.length} 条蜂群专属对话'),
+                              subtitle: Text(cascadeSubtitle),
+                              onChanged: (v) => setDialogState(() => deleteDedicated = v ?? false),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(dCtx).pop((confirmed: false, deleteDedicated: false)),
+                          child: const Text('取消'),
+                        ),
+                        FilledButton(
+                          style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
+                          onPressed: () => Navigator.of(dCtx).pop((confirmed: true, deleteDedicated: deleteDedicated)),
+                          child: const Text('删除'),
+                        ),
+                      ],
+                    ),
                   ),
                 );
-                if (confirmed != true || !mounted) return;
+                if (choice == null || !choice.confirmed || !mounted) return;
+
+                // Require a live Host watch and confirmed Host receipt before deleting anything.
+                final watch = room.source.watch;
+                if (watch == null) {
+                  showBriefNotice(context, '主机未连接，未能删除群聊「$title」');
+                  return;
+                }
                 try {
-                  await room.source.watch?.stopRoom(room.id);
-                } catch (_) {}
-                // The Host forgets the room itself: hiding it here only would bring it back on the next restart.
+                  await watch.stopRoom(room.id);
+                } catch (_) {
+                  if (mounted) showBriefNotice(context, '停止群聊失败，未删除群聊与关联对话');
+                  return;
+                }
                 try {
-                  await room.source.watch?.forgetRoom(room.id);
-                } catch (_) {}
+                  await watch.forgetRoom(room.id);
+                } catch (_) {
+                  if (mounted) showBriefNotice(context, '主机删除群聊失败，未删除关联对话');
+                  return;
+                }
+                if (!mounted) return;
                 await ref.read(agentArchiveProvider.notifier).deleteForever(key);
+                if (!mounted) return;
+
+                // Re-verify dedicated targets against the latest model after confirmation & Host forget.
+                final latestModel = ref.read(hiveProvider);
+                final latestLedger = ref.read(evaHiveRoomSessionsProvider);
+                final latestRoom = latestModel.room(room.id) ?? room;
+                final verifiedDedicated = latestLedger.sessionsFor(
+                  room.id,
+                  live: extractDedicatedRoomSessions(latestModel, latestRoom),
+                  excludeKeys: collectDisqualifiedSessionKeys(latestModel, roomId: room.id),
+                );
+
+                var dshDeleted = 0;
+                var localCleared = 0;
+                var failedSessions = 0;
+                if (choice.deleteDedicated && verifiedDedicated.isNotEmpty) {
+                  final activeHost = ref.read(activeHostProvider);
+                  final sessionsCtrl = ref.read(sessionsProvider.notifier);
+                  final archiveCtrl = ref.read(agentArchiveProvider.notifier);
+                  final transcriptCache = ref.read(agentTranscriptCacheProvider);
+                  final historyVersion = ref.read(evaAgentHistoryVersionProvider.notifier);
+                  final currentId = ref.read(currentSessionProvider);
+                  final res = await deleteHiveRoomDedicatedSessions(
+                    sessions: verifiedDedicated,
+                    clientForHost: (host) => _clientForHost(latestModel, host),
+                    onDshDeleted: (host, sid) {
+                      if (!mounted || host != activeHost) return;
+                      sessionsCtrl.confirmDeleted(sid);
+                      if (currentId == sid) {
+                        ref.read(currentSessionProvider.notifier).select(null);
+                      }
+                    },
+                    clearLocalAgentSession: (s) => clearLocalExternalHiveSession(
+                      session: s,
+                      archiveCtrl: archiveCtrl,
+                      transcriptCache: transcriptCache,
+                      historyVersion: historyVersion,
+                    ),
+                  );
+                  dshDeleted = res.dshDeleted;
+                  localCleared = res.localCleared;
+                  failedSessions = res.failed;
+                  if (mounted && res.dshHostsTouched.contains(ref.read(activeHostProvider))) {
+                    unawaited(sessionsCtrl.refresh());
+                  }
+                }
+                if (!mounted) return;
+                await ref.read(evaHiveRoomSessionsProvider.notifier).forgetRoom(room.id);
                 if (mounted) {
                   if (_selectedRoomId == room.id) {
                     setState(() {
@@ -203,7 +359,15 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
                       _selectedCellId = null;
                     });
                   }
-                  showBriefNotice(context, '已删除群聊「$title」');
+                  final details = <String>[
+                    if (dshDeleted > 0) '删除 $dshDeleted 条 DSH 专属对话',
+                    if (localCleared > 0) '清理 $localCleared 条外部 Agent 本机记录',
+                    if (failedSessions > 0) '$failedSessions 条失败',
+                  ];
+                  final notice = !choice.deleteDedicated || details.isEmpty
+                      ? '已删除群聊「$title」'
+                      : '已删除群聊「$title」（${details.join('，')}）';
+                  showBriefNotice(context, notice);
                 }
               },
             ),
@@ -564,6 +728,11 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
     final tokens = EvaThemeTokens.resolve(eva.character, isDark: isDark, pack: eva.activePack);
     final pal = EvaHivePalette(tokens: tokens, standard: eva.isStandard);
     final model = ref.watch(hiveProvider);
+    ref.watch(evaHiveRoomSessionsProvider);
+    ref.listen<HiveModel>(hiveProvider, (_, next) => _syncRoomSessions(next));
+    ref.listen<bool>(evaHiveRoomSessionsProvider.select((s) => s.loaded), (prev, next) {
+      if (next && prev != true) _syncRoomSessions(ref.read(hiveProvider));
+    });
     final liveAgents = ref.watch(agentLiveProvider).value ?? const <AgentLiveSession>[];
     final runningAgy = liveAgents.where((a) => a.backendId == 'acp:agy' && a.status == 'running').length;
     final topPad = MediaQuery.paddingOf(context).top;
@@ -880,9 +1049,9 @@ class _EvaHiveTabState extends ConsumerState<EvaHiveTab> {
               ),
             ],
 
-            // 5) EVA Matisse Fluorescent Typographic Wall (replaces cross-room live chat feed)
+            // 5) EVA Matisse NERV Logo & Typographic Wall (black in light mode, red in dark mode)
             const SizedBox(height: 10),
-            _EvaFluorescentWordWall(
+            EvaHiveLogoWall(
               isDark: isDark,
               enableMotion: eva.effectiveEnableMotion,
             ),
@@ -1226,10 +1395,24 @@ class _Unit03RoomCard extends StatelessWidget {
   }
 }
 
-/// EVA Matisse EB high-density horizontal + vertical interlocking typographic wall
-/// with staggered subtle fluorescent breathing glow.
-class _EvaFluorescentWordWall extends StatefulWidget {
-  const _EvaFluorescentWordWall({
+/// Color scheme for the NERV logo block below the hive:
+/// black (`#17191E`) in light mode, NERV crimson red in dark mode.
+({Color accent, Color primary, Color muted}) evaHiveLogoColors({required bool isDark}) => isDark
+    ? (
+        accent: const Color(0xFFCB190F),
+        primary: const Color(0xFFE0281E),
+        muted: const Color(0xFFC82820).withValues(alpha: 0.78),
+      )
+    : (
+        accent: const Color(0xFF17191E),
+        primary: const Color(0xFF17191E),
+        muted: const Color(0xFF17191E).withValues(alpha: 0.72),
+      );
+
+/// EVA Matisse NERV logo & typographic wall rendered below the hive room cards.
+class EvaHiveLogoWall extends StatefulWidget {
+  const EvaHiveLogoWall({
+    super.key,
     required this.isDark,
     required this.enableMotion,
   });
@@ -1238,10 +1421,10 @@ class _EvaFluorescentWordWall extends StatefulWidget {
   final bool enableMotion;
 
   @override
-  State<_EvaFluorescentWordWall> createState() => _EvaFluorescentWordWallState();
+  State<EvaHiveLogoWall> createState() => _EvaHiveLogoWallState();
 }
 
-class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
+class _EvaHiveLogoWallState extends State<EvaHiveLogoWall>
     with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _ctrl = AnimationController(
     vsync: this,
@@ -1265,7 +1448,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
   }
 
   @override
-  void didUpdateWidget(covariant _EvaFluorescentWordWall oldWidget) {
+  void didUpdateWidget(covariant EvaHiveLogoWall oldWidget) {
     super.didUpdateWidget(oldWidget);
     _syncTicker();
   }
@@ -1298,11 +1481,10 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
   @override
   Widget build(BuildContext context) {
     final isDark = widget.isDark;
-    const crimson = Color(0xFFCB190F);
-    final brightRed = isDark ? const Color(0xFFE0281E) : const Color(0xFFB9160E);
-    final mutedRed = isDark
-        ? const Color(0xFFC82820).withValues(alpha: 0.78)
-        : const Color(0xFF9E1810).withValues(alpha: 0.75);
+    final palette = evaHiveLogoColors(isDark: isDark);
+    final accent = palette.accent;
+    final primary = palette.primary;
+    final muted = palette.muted;
 
     return RepaintBoundary(
       child: AnimatedBuilder(
@@ -1310,7 +1492,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
         builder: (context, _) {
           final p = widget.enableMotion ? _ctrl.value : 0.35;
           final glow = _pulse(p, 0.0);
-          final glowAlpha = isDark ? (0.28 + 0.44 * glow) : (0.08 + 0.14 * glow);
+          final glowAlpha = isDark ? (0.28 + 0.44 * glow) : (0.06 + 0.10 * glow);
           final blur = isDark ? (10.0 + 10.0 * glow) : (4.0 + 3.0 * glow);
 
           return Container(
@@ -1322,7 +1504,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                       center: Alignment.center,
                       radius: 0.92,
                       colors: [
-                        crimson.withValues(alpha: 0.16 + 0.08 * glow),
+                        accent.withValues(alpha: 0.16 + 0.08 * glow),
                         const Color(0xFF07080B),
                       ],
                     )
@@ -1330,12 +1512,12 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                       center: Alignment.center,
                       radius: 0.95,
                       colors: [
-                        crimson.withValues(alpha: 0.06 + 0.03 * glow),
+                        accent.withValues(alpha: 0.05 + 0.025 * glow),
                         const Color(0xFFF6F2E9),
                       ],
                     ),
               border: Border.all(
-                color: crimson.withValues(alpha: isDark ? 0.28 : 0.18),
+                color: accent.withValues(alpha: isDark ? 0.28 : 0.18),
                 width: 0.9,
               ),
             ),
@@ -1348,6 +1530,8 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                   child: Image.asset(
                     'assets/eva/nerv-emblem.png',
                     fit: BoxFit.contain,
+                    color: primary,
+                    colorBlendMode: BlendMode.srcIn,
                     filterQuality: FilterQuality.medium,
                     gaplessPlayback: true,
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -1362,7 +1546,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                     fontSize: 7.8,
                     fontWeight: FontWeight.w600,
                     letterSpacing: 0.9,
-                    color: mutedRed,
+                    color: muted,
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1370,7 +1554,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                   builder: (_, c) => EvaHazardStripe(
                     width: c.maxWidth,
                     height: 7,
-                    color: crimson.withValues(alpha: isDark ? 0.85 : 0.72),
+                    color: accent.withValues(alpha: isDark ? 0.85 : 0.72),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -1384,11 +1568,11 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                       fontWeight: FontWeight.w900,
                       height: 1.0,
                       letterSpacing: 2.2,
-                      color: brightRed,
+                      color: primary,
                       shadows: [
-                        Shadow(color: crimson.withValues(alpha: glowAlpha), blurRadius: blur),
+                        Shadow(color: accent.withValues(alpha: glowAlpha), blurRadius: blur),
                         if (isDark)
-                          Shadow(color: crimson.withValues(alpha: glowAlpha * 0.5), blurRadius: blur * 2.1),
+                          Shadow(color: accent.withValues(alpha: glowAlpha * 0.5), blurRadius: blur * 2.1),
                       ],
                     ),
                   ),
@@ -1401,7 +1585,7 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                     fontSize: 9.2,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.6,
-                    color: mutedRed,
+                    color: muted,
                   ),
                 ),
                 const SizedBox(height: 6),
@@ -1412,20 +1596,20 @@ class _EvaFluorescentWordWallState extends State<_EvaFluorescentWordWall>
                     fontSize: 16.5,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 2.0,
-                    color: brightRed,
+                    color: primary,
                     shadows: [
-                      Shadow(color: crimson.withValues(alpha: glowAlpha * 0.85), blurRadius: blur * 0.8),
+                      Shadow(color: accent.withValues(alpha: glowAlpha * 0.85), blurRadius: blur * 0.8),
                     ],
                   ),
                 ),
                 const SizedBox(height: 8),
-                Icon(Icons.arrow_drop_down_rounded, size: 22, color: brightRed),
+                Icon(Icons.arrow_drop_down_rounded, size: 22, color: primary),
                 const SizedBox(height: 8),
                 LayoutBuilder(
                   builder: (_, c) => EvaHazardStripe(
                     width: c.maxWidth,
                     height: 7,
-                    color: crimson.withValues(alpha: isDark ? 0.85 : 0.72),
+                    color: accent.withValues(alpha: isDark ? 0.85 : 0.72),
                   ),
                 ),
               ],

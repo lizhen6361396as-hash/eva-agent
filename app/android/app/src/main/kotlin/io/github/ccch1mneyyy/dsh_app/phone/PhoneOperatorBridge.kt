@@ -356,7 +356,7 @@ internal class PhoneOperatorBridge(private val clock: () -> Long, private val tr
                 changed(task.snapshot())
                 // Even a cancelled first admission must enter run once to discharge its pending count.
                 synchronized(lock) { if (terminal == null) activeName = "screen" }
-                val background = record.core.lastObservedScreen() == PhoneScreen.BACKGROUND
+                val background = record.core.defaultScreen() == PhoneScreen.BACKGROUND
                 val initial = sessions.run(first, PhoneToolCatalog.SCREEN, mapOf("background" to background, "image" to false))
                 val owner: PhoneTasks.Owner?
                 synchronized(lock) {

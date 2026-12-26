@@ -21,6 +21,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import io.github.ccch1mneyyy.dsh_app.BuildConfig
 import io.github.ccch1mneyyy.dsh_app.MainActivity
 import io.github.ccch1mneyyy.dsh_app.R
 import io.github.ccch1mneyyy.dsh_app.notify.LiveActivity
@@ -908,6 +909,7 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
     }
 
     fun taskState(taskId: Long): PhoneTasks? = sessions.task(taskId)?.tasks
+    fun backgroundOnly(taskId: Long) = sessions.task(taskId)?.core?.displayRoute?.backgroundOnly(taskId) == true
     fun taskBusy(taskId: Long): Boolean = sessions.task(taskId)?.let(sessions::isBusy) == true
     fun taskSession(taskId: Long): String? = sessions.task(taskId)?.sessionId
     fun completedTask(taskId: Long, runId: String, generation: Long): PhoneTasks.Owner? = sessions.completed(taskId, runId, generation)
@@ -1501,10 +1503,13 @@ class PhoneControl private constructor(private val app: Context) : PhoneEnv, Con
         else -> A11yState.DISABLED
     }
 
+    override val followTaskDisplay: Boolean get() = BuildConfig.EVA_BUILD
+    override fun preferBackground() = existingBackground()?.modeSelected ?: BackgroundControl.hasKeptMode(app)
+
     override fun backgroundUnavailable(): String {
         val reason = (backgroundStatus()["reason"] as? String)?.let { "（$it）" } ?: ""
         // l10n:keep agent stop reason
-        return "不打扰模式（后台屏）用不了$reason。只能在主屏操作；要用后台屏请用户到 设置 → 手机操控 → 不打扰模式 开通。"
+        return "不打扰模式（后台屏）不可用$reason。不要自动切换主屏；请用户检查 设置 → 手机操控 → 不打扰模式 的授权和连接。"
     }
 
     override fun system(): SystemApi = system

@@ -148,6 +148,7 @@ class BackgroundControl private constructor(context: Context) {
     private val root: RootStarter by rootLazy
 
     private val mode: String get() = keep.mode
+    internal val modeSelected: Boolean get() = mode in PrivilegedKeepState.MODES
     @Volatile private var rootSelected = mode == "root"
     @Volatile private var channel: PrivilegedChannel? = null
     private val taskResource = BackgroundTaskSlot<BackgroundDisplay, PrivilegedChannel>(this)

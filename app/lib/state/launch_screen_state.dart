@@ -54,6 +54,29 @@ class CustomLaunchController extends AsyncNotifier<CustomLaunch?> {
     return null;
   }
 
+  /// Uses [custom] right away, e.g. a bundled animation or a downloaded online
+  /// resource that was already imported by `LaunchImport.keep`. The previous
+  /// files are deleted only after the new launch screen has been stored.
+  Future<bool> adopt(CustomLaunch custom) async {
+    final atStart = _revision;
+    final previous = state.value;
+    final next = custom.copyWith(
+      on: true,
+      fit: _changedSince(_fit, atStart),
+      backdrop: _changedSince(_backdrop, atStart),
+      sound: custom.kind == LaunchMediaKind.video ? _changedSince(_sound, atStart) : null,
+    );
+    final bool saved;
+    try {
+      saved = await _store(next);
+    } on Object {
+      return false;
+    }
+    if (!saved) return false;
+    await LaunchImport.removeFiles(previous, except: next);
+    return true;
+  }
+
   /// The custom one in use (true) or the default (false); the file stays either way.
   Future<void> use(bool custom) async {
     _mode = (revision: ++_revision, value: custom);

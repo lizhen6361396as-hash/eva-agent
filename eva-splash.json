@@ -1,0 +1,104 @@
+{
+  "version": 1,
+  "updated": "2026-12-26",
+  "items": [
+    {
+      "id": "eva-command-animation",
+      "title": "EVA 指挥部 · 同步环动效",
+      "description": "NERV COMMAND 深色开屏动画：六边形晶格、同步环与警示条",
+      "kind": "animation",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/splash/eva-splash-command-poster.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/splash/eva-splash-command.gif",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/splash/eva-splash-command.gif"
+      ],
+      "bytes": 381217,
+      "sha256": "886ebf9d63e123a77cdf12324d02b36d63d6a7430f0906f3ba71b78551c771fc"
+    },
+    {
+      "id": "eva-archive-animation",
+      "title": "EVA 档案室 · 同步环动效",
+      "description": "NERV ARCHIVE 浅色开屏动画：温暖纸感、同步环与警示条",
+      "kind": "animation",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/splash/eva-splash-archive-poster.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/splash/eva-splash-archive.gif",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/splash/eva-splash-archive.gif"
+      ],
+      "bytes": 424036,
+      "sha256": "0aa348b66ec0d96cc2132b20c99b3050ac4d7937e9ee9db5a2ebc92fea74b8d2"
+    },
+    {
+      "id": "asuka-cockpit",
+      "title": "明日香 · 暗金战斗服",
+      "description": "EVA 2K 视觉壁纸，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/asuka-wallpaper-dark.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/asuka-wallpaper-dark.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/asuka-wallpaper-dark.jpg"
+      ],
+      "bytes": 402146
+    },
+    {
+      "id": "asuka-archive",
+      "title": "明日香 · 暖白画廊",
+      "description": "EVA 2K 视觉壁纸，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/asuka-wallpaper-light.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/asuka-wallpaper-light.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/asuka-wallpaper-light.jpg"
+      ],
+      "bytes": 335099
+    },
+    {
+      "id": "rei-cockpit",
+      "title": "绫波丽 · 暗夜驾驶舱",
+      "description": "EVA 2K 视觉壁纸，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/rei-wallpaper-dark.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/rei-wallpaper-dark.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/rei-wallpaper-dark.jpg"
+      ],
+      "bytes": 119699
+    },
+    {
+      "id": "rei-archive",
+      "title": "绫波丽 · 白纸档案",
+      "description": "EVA 2K 视觉壁纸，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/rei-wallpaper-light.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/rei-wallpaper-light.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/rei-wallpaper-light.jpg"
+      ],
+      "bytes": 149353
+    },
+    {
+      "id": "nerv-command-banner",
+      "title": "NERV 指挥部 · 横幅",
+      "description": "EVA 指挥部主视觉，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/nerv-command-hero-banner.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/nerv-command-hero-banner.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/nerv-command-hero-banner.jpg"
+      ],
+      "bytes": 302696
+    },
+    {
+      "id": "nerv-archive-banner",
+      "title": "NERV 档案室 · 横幅",
+      "description": "EVA 档案室主视觉，下载后作为开屏静态画面",
+      "kind": "image",
+      "preview": "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/nerv-archive-hero-banner.jpg",
+      "urls": [
+        "https://cdn.jsdelivr.net/gh/lizhen6361396as-hash/eva-agent@main/app/assets/eva/nerv-archive-hero-banner.jpg",
+        "https://raw.githubusercontent.com/lizhen6361396as-hash/eva-agent/main/app/assets/eva/nerv-archive-hero-banner.jpg"
+      ],
+      "bytes": 267493
+    }
+  ]
+}
