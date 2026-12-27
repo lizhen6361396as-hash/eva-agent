@@ -5,6 +5,7 @@ import 'dart:async';
 
 import 'package:dsh_app/l10n/l10n.dart';
 import 'package:dsh_app/pets/pet_mood.dart';
+import 'package:dsh_app/pets/pet_overlay_bridge.dart';
 import 'package:dsh_app/pets/pet_signals.dart';
 import 'package:dsh_app/pets/pet_state.dart';
 import 'package:dsh_app/state/android_features.dart';
@@ -43,6 +44,16 @@ class _PendingClient extends DshClient {
 
   @override
   _PendingMux get mux => _mux;
+}
+
+class _LiveChannel extends NotifyChannel {
+  final pushes = <LivePush>[];
+
+  @override
+  Future<void> live(LivePush push) async => pushes.add(push);
+
+  @override
+  void onLiveStop(Future<bool> Function(String? host, String? sessionId) stop) {}
 }
 
 class _StaticLocal extends LocalConnectionController {
@@ -169,6 +180,54 @@ void main() {
     )!;
     expect(question.chip, '待回答');
     expect(question.eventId, 'q1');
+  });
+
+  test('withdrawing a question clears the island even while the notification mood holds', () async {
+    SharedPreferences.setMockInitialValues({});
+    final channel = _LiveChannel();
+    final client = _PendingClient();
+    addTearDown(() async {
+      await client.mux.controller.close();
+      await client.close();
+    });
+    client.mux.pending = const [
+      UserQuestionRequestedEvent(
+        UserQuestionRequest(eventId: 'q1', sessionId: 'a', questions: [UserQuestion(id: 'q', question: '选哪个？')]),
+      ),
+    ];
+    final connection = HostConnection(client: client, label: '本机', isLocal: true);
+    final held = _pet(PetStateName.notification, target: a);
+    final container = ProviderContainer(
+      overrides: [
+        operatingSystemProvider.overrideWithValue('android'),
+        notifyChannelProvider.overrideWithValue(channel),
+        notifyPrefsProvider.overrideWith(_StaticNotifyPrefs.new),
+        activeHostProvider.overrideWith(() => _StaticHost(_local)),
+        localConnectionProvider.overrideWith(() => _StaticLocal(connection)),
+        activeConnectionProvider.overrideWithValue(AsyncData(connection)),
+        pendingSettleProvider.overrideWithValue(Duration.zero),
+        pendingInteractionsProvider.overrideWith(() => _StaticPendingInteractions(const {})),
+        petSignalsProvider.overrideWith(
+          (ref) => PetSignals(pending: ref.watch(petPendingProvider), lastInteraction: _t0),
+        ),
+        petStateProvider.overrideWithValue(held),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(localConnectionProvider.future);
+    container.listen<void>(liveActivityWithActionsProvider, (_, _) {});
+    expect(channel.pushes.last.activity?.eventId, 'q1');
+    expect(channel.pushes.last.activity?.chip, '待回答');
+    client.mux.pending = const [];
+    client.mux.controller.add(const HostRequestCancelledEvent('q1'));
+    await container.pump();
+    expect(channel.pushes.last.activity, isNull);
+    expect(container.exists(petOverlayBridgeProvider), isFalse);
+
+    final running = liveActivityOf(pet: held, runs: [_run('b')], pending: const [])!;
+    expect(running.kind, LiveKind.running);
+    expect(running.target, const PetTarget(_local, 'b'));
+    expect(running.eventId, isNull);
   });
 
   test('done and failed show only while the app is away, and only when their notifications are on', () {

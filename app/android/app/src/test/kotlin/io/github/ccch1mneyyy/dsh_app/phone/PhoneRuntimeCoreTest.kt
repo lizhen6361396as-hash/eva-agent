@@ -40,7 +40,7 @@ class PhoneRuntimeCoreTest {
         editable = true, focused = focused, password = secret, viewId = viewId,
         bounds = Box(0, 100 + offset * 100, 300, 140 + offset * 100))
 
-    private inner class Fixture(managedTasks: PhoneTasks? = null, quiet: Boolean = false) : AutoCloseable {
+    private inner class Fixture(managedTasks: PhoneTasks? = null) : AutoCloseable {
         val time = AtomicLong(1000)
         val tasks = managedTasks ?: PhoneTasks(clock = time::get)
         val worker = SerialWorker("runtime-core-test", time::get) { false }
@@ -78,7 +78,6 @@ class PhoneRuntimeCoreTest {
             var available = true
             var reads = 0
             var observeCalls = 0
-            var requestedImage = false
             val observeDetails = mutableListOf<Boolean>()
             var completeRead = true
             var targetCompleteRead: Boolean? = null
@@ -184,7 +183,6 @@ class PhoneRuntimeCoreTest {
             }
             override fun observe(detail: Boolean, image: Boolean): ScreenSnapshot {
                 observeCalls++
-                requestedImage = image
                 observeDetails += detail
                 beforeObserve()
                 return if (available) publish() else ScreenSnapshot("${screen.prefix}0", "screen unavailable", null, null)
@@ -409,8 +407,6 @@ class PhoneRuntimeCoreTest {
         }
         val core = PhoneCore(object : PhoneEnv {
             override fun enabled() = enabled
-            override val followTaskDisplay = quiet
-            override fun preferBackground() = quiet
             override fun policies(): PhonePolicies {
                 policyReadCountdown?.let { n ->
                     policyReadCountdown = n - 1
@@ -5726,50 +5722,6 @@ class PhoneRuntimeCoreTest {
             assertEquals("denied", result["outcome"])
             assertEquals(0, f.actions.size)
             assertFalse((result["screen"] as String).contains("[1]"))
-        }
-    }
-
-    @Test fun quietLaunchFollowsBackgroundForImageAndActions() {
-        Fixture(quiet = true).use { f ->
-            f.main.packageName = "other.app"
-            fun invoke(name: String, args: Map<String, Any?>) {
-                val out = f.core.call(name, args)
-                assertFalse(out.text, out.isError)
-            }
-            invoke("open", mapOf("app" to "Sample"))
-            assertEquals(1, f.launchCount)
-            assertTrue(f.core.displayRoute.backgroundOnly(f.tasks.activeOwner()!!.taskId))
-            val mainBefore = f.main.observeCalls
-            invoke("screen", mapOf("image" to true))
-            assertTrue(f.background.requestedImage)
-            assertFalse(f.main.requestedImage)
-            invoke("tap", mapOf("text" to "继续"))
-            f.background.nodes = listOf(input())
-            f.afterAction = { if (it is PhoneAction.Type) f.background.nodes = listOf(
-                input("query"), UiNode(ref = 5, desc = "Items", scrollable = true,
-                    bounds = bounds, children = listOf(button("Result", 160)))) }
-            invoke("type", mapOf("target_text" to "搜索", "text" to "query"))
-            invoke("run", mapOf("steps" to listOf(mapOf("do" to "scroll", "dir" to "down"))))
-            invoke("key", mapOf("screen" to f.background.latest!!.snapshot.id, "key" to "back"))
-            assertEquals(4, f.actions.size)
-            assertTrue(f.actions.all { it.screenId.startsWith("b") })
-            assertEquals(mainBefore, f.main.observeCalls)
-        }
-    }
-
-    @Test fun failedQuietLaunchDoesNotFallThroughToMain() {
-        Fixture(quiet = true).use { f ->
-            f.background.available = false
-            assertTrue(f.core.call("open", mapOf("app" to "missing.package")).isError)
-            assertEquals(PhoneScreen.BACKGROUND, f.core.defaultScreen())
-            f.core.call("screen", mapOf("image" to true))
-            assertTrue(f.core.call("key", mapOf("key" to "back")).isError)
-            f.core.call("tap", mapOf("text" to "继续"))
-            assertEquals(0, f.main.observeCalls)
-            assertEquals(0, f.launchCount)
-            assertTrue(f.actions.isEmpty())
-            assertFalse(f.core.call("screen", mapOf("background" to false)).isError)
-            assertEquals(PhoneScreen.MAIN, f.core.defaultScreen())
         }
     }
 

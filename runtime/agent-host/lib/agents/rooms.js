@@ -63,6 +63,13 @@ const headline = text => {
   const line = String(text ?? '').split('\n').find(each => each.trim())?.trim() ?? '';
   return line.length > 160 ? `${line.slice(0, 160)}…` : line;
 };
+/** Explicit task prefixes (`追加需求：xxx` / `新增任务：xxx` / `/task xxx`) create a board card directly; chitchat never does. */
+const explicitTaskFromSay = text => {
+  const rest = /^(?:(?:追加需求|新增任务)\s*[:：]\s*|\/task\s+)(.+)$/is.exec(str(text))?.[1].trim();
+  if (!rest) return undefined;
+  const title = rest.split('\n', 1)[0].slice(0, 200).trim();
+  return { title, ...(title === rest ? {} : { details: kept(rest) }) };
+};
 const kept = text => (text.length > TEXT_KEPT ? `${text.slice(0, TEXT_KEPT)}… (cut here: it was ${text.length} characters)` : text);
 /** Whether `headline` leaves some of it out. */
 const more = text => { const whole = String(text ?? '').trim(); return whole.includes('\n') || whole.length > 160; };
@@ -272,12 +279,18 @@ export class Rooms {
     }
     if (by === YOU && !start && (say || change || add || paused === false)) this.#afresh(room);
     if (by === YOU && say && !start && !about) {
+      const lead = [...room.seats.values()].find(s => this.#reached(s) && !s.out);
+      const hasBoardContext = !room.log.about.each && (room.seats.size > 1 || room.log.board().size > 0);
       for (const seat of mine) {
         if (to.length > 0 && !to.includes(seat.id)) continue;
         this.#tell(room, seat, id);
-        this.#wake(room, seat, to.length > 0
-          ? `The person says to you in ${this.#address(room)}:\n\n${say}${this.#filesNote(room, files)}\n\nWhat you say last goes back to the person.`
-          : `The person says to everybody in ${this.#address(room)}:\n\n${say}${this.#filesNote(room, files)}\n\nIf it is for you, act on it, and what you say last goes back to the person. If it is not, say only PASS.`, { reply: true, direct: id, files });
+        const directed = to.length > 0;
+        const boardHint = hasBoardContext && (directed || seat === lead)
+          ? 'If this adds concrete work (not chitchat, a status check or a question), put any new tasks on the board first (work with add). Check existing tasks to avoid duplicates. '
+          : '';
+        const instruction = directed ? 'What you say last goes back to the person.'
+          : 'If it is for you, act on it, and what you say last goes back to the person. If it is not, say only PASS.';
+        this.#wake(room, seat, `The person says to ${directed ? 'you' : 'everybody'} in ${this.#address(room)}:\n\n${say}${this.#filesNote(room, files)}\n\n${boardHint}${instruction}`, { reply: true, direct: id, files });
       }
     }
     if (by !== YOU && say && !kind && to.length > 0) {
@@ -795,6 +808,8 @@ export class Rooms {
     const idle = able.filter(seat => !asked.has(seat.id) && !this.#held(room, seat) && this.#idleSeat(room, seat));
     for (const task of room.log.ready()) {
       if (room.offers.has(task.id)) continue;
+      const files = room.log.all().find(record => record.about === task.id)?.files;
+      const note = this.#filesNote(room, files);
       const can = seat => this.#may(room, task, seat) && !room.tried.has(`${task.id} ${seat.id}`);
       const at = idle.findIndex(seat => can(seat) && !room.passed.has(`${task.id} ${seat.id}`));
       if (at < 0) {
@@ -804,13 +819,13 @@ export class Rooms {
         if (!seat) continue;
         room.passed.add(task.id);
         this.#change(room, seat.id, task, { state: 'doing', who: seat.id });
-        this.#wake(room, seat, `Nobody took ${task.id} "${task.title}" in ${this.#address(room)}, so it is yours: do it and finish it (work with done). If it cannot be done, give it back and say why (work with drop).`);
+        this.#wake(room, seat, `Nobody took ${task.id} "${task.title}" in ${this.#address(room)}, so it is yours: do it and finish it (work with done). If it cannot be done, give it back and say why (work with drop).${note}`, { files });
         return;
       }
       const [seat] = idle.splice(at, 1);
       room.passed.add(`${task.id} ${seat.id}`);
       room.offers.set(task.id, seat.id);
-      this.#wake(room, seat, `${this.#address(room)} has work nobody is doing: ${task.id} "${task.title}". Take it (work with take: "${task.id}") and do it, or end your turn and it goes to another.`, { offer: task.id });
+      this.#wake(room, seat, `${this.#address(room)} has work nobody is doing: ${task.id} "${task.title}". Take it (work with take: "${task.id}") and do it, or end your turn and it goes to another.${note}`, { offer: task.id, files });
     }
     this.#finish(room);
   }
@@ -1271,9 +1286,19 @@ export class Rooms {
     await this.ready;
     const room = this.#known(id), seat = to ? findSeat(room.seats, to) : undefined;
     if (to && !seat) throw new PeerError(`there is no ${to} in this room`);
-    const kept = await this.#keep(room, decodeAttachments(files));
+    const keptFiles = await this.#keep(room, decodeAttachments(files));
     this.#resume(room);
-    this.#say(room, YOU, text, seat ? [seat.id] : [], kept.length > 0 ? { files: kept } : {});
+    const extra = keptFiles.length ? { files: keptFiles } : {};
+    const explicit = !room.log.about.each && explicitTaskFromSay(text);
+    if (explicit) {
+      const board = room.log.board(), norm = explicit.title.toLowerCase();
+      const existing = [...board.values()].find(task => task.state !== 'done' && task.title.trim().toLowerCase() === norm
+        && (!seat || (task.who ?? task.for) === seat.id));
+      // A task-linked message stays in history but only the board offers it for work.
+      extra.about = existing?.id ?? nextTaskId(board);
+      if (!existing) this.#put(room, YOU, { add: { id: extra.about, ...explicit, steps: [], needs: [], ...(seat ? { for: seat.id } : {}) } });
+    }
+    this.#say(room, YOU, text, seat ? [seat.id] : [], extra);
   }
 
   async #keep(room, files) {

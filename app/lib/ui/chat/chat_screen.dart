@@ -2653,6 +2653,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> with WidgetsBindingObse
                                                     ],
                                                   ),
                                                 ),
+                                                EvaHubAndroidShellSection(tokens: evaTokens),
                                                 if (!readOnly)
                                                   EvaHubSection(
                                                     tokens: evaTokens,

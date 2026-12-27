@@ -538,7 +538,7 @@ class _RoomPageState extends ConsumerState<RoomPage> {
               ),
             ),
           ),
-          if (evaUiBuild && room.view.tasks.isEmpty && watch != null)
+          if (evaUiBuild && watch != null)
             GlassIconButton(
               icon: AppIcons.add,
               tooltip: l10n.roomAddTask,

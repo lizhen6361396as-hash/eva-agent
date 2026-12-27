@@ -259,7 +259,7 @@ class _ErhaojiPageState extends ConsumerState<ErhaojiPage> {
           children: [
             SettingsTile(
               title: '风控红线守护中心',
-              subtitle: '并发上限与合规守护：蜂巢硬锁 1 路，手动单聊默认 1 路（最高 2 路）',
+              subtitle: '并发上限与合规守护：蜂巢硬锁 1 路，手动单聊默认 1 路（最高 4 路）',
               onTap: () => _push(const AntigravityRiskGuardPage()),
             ),
             SettingsTile(

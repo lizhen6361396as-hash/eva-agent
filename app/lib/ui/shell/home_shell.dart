@@ -318,7 +318,14 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
 
   List<Widget> _backgroundHosts() => [
     // Notifications: routes taps, raises the in-app banner (draws nothing here).
-    ChatAlertHost(onReveal: _revealChat),
+    ChatAlertHost(onReveal: (animate) {
+      // An alert selects a DSH conversation even if that same session was
+      // already selected behind an external engine's chat.
+      if (evaUiBuild && ref.read(activeAgentBackendProvider) != null) {
+        unawaited(ref.read(agentBackendChoiceProvider.notifier).select(null));
+      }
+      _revealChat(animate);
+    }),
     // Background running cut off by the phone, or on HarmonyOS suspended with the app:
     // one line under the header (draws nothing here).
     if (ref.watch(androidSystemFeaturesProvider))
@@ -375,8 +382,8 @@ class _HomeShellState extends ConsumerState<HomeShell> with TickerProviderStateM
               ? FluidFadeIn(child: AgentChatScreen(onOpenDrawer: _onMenu))
               : ChatScreen(onOpenDrawer: _onMenu, backdrop: false),
         );
-    // The floating pet outside the app hears every pet state (disabled in EVA Agent).
-    if (!evaUiBuild) ref.listen<void>(petOverlayBridgeProvider, (_, _) {});
+    // EVA keeps the island in sync without starting the floating pet.
+    ref.listen<void>(evaUiBuild ? liveActivityWithActionsProvider : petOverlayBridgeProvider, (_, _) {});
     // Keep the phone's cross-device HiveNode mesh link alive while connected to a paired computer.
     if (!desktop) ref.listen<void>(hiveAcrossBridgeProvider, (_, _) {});
 

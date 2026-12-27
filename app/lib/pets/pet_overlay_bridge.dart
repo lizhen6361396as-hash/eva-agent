@@ -22,13 +22,9 @@ final petOverlayPushProvider = Provider<Future<void> Function(PetState state)>(
   (ref) => ref.watch(petOverlayChannelProvider).push,
 );
 
-/// Watch it to keep the overlay fed: pushes the state on start and on every
-/// change (equal states are not pushed twice). Failures are dropped: no
-/// native side in tests, or the overlay is off.
-final petOverlayBridgeProvider = Provider<void>((ref) {
-  ref.watch(companionFloatProvider.notifier);
-  ref.watch(petOverlayActionBridgeProvider);
-  // The status bar's live activity tells the same state in words.
+/// The island must keep receiving updates and accepting Stop even in shells
+/// without a floating pet.
+final liveActivityWithActionsProvider = Provider<void>((ref) {
   ref.watch(liveActivityBridgeProvider);
   // 停止 on the Android or iOS live activity is the pet's own stop, with its checks.
   final os = ref.read(operatingSystemProvider);
@@ -44,6 +40,15 @@ final petOverlayBridgeProvider = Provider<void>((ref) {
           true;
     });
   }
+});
+
+/// Watch it to keep the overlay fed: pushes the state on start and on every
+/// change (equal states are not pushed twice). Failures are dropped: no
+/// native side in tests, or the overlay is off.
+final petOverlayBridgeProvider = Provider<void>((ref) {
+  ref.watch(companionFloatProvider.notifier);
+  ref.watch(petOverlayActionBridgeProvider);
+  ref.watch(liveActivityWithActionsProvider);
   ref.listen<PetState>(petStateProvider, (previous, next) {
     if (previous == next) return;
     final push = ref.read(petOverlayPushProvider);

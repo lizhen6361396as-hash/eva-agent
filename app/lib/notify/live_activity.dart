@@ -261,17 +261,18 @@ LiveActivity? liveActivityOf({
   switch (pet.state) {
     case PetStateName.notification:
       final request = pending.where((p) => p.target == fallbackTarget).firstOrNull ?? pending.firstOrNull;
-      final target = request?.target ?? fallbackTarget;
-      final question = request?.question ?? false;
-      final realEventId = request?.realEventId;
-      final requestId = !question && (request?.approvable ?? false) ? realEventId : null;
-      final detail = request?.detail;
+      // The pet's minimum display time can outlive the last pending card.
+      if (request == null) return runningAs(PetStateName.thinking);
+      final question = request.question;
+      final realEventId = request.realEventId;
+      final requestId = !question && request.approvable ? realEventId : null;
+      final detail = request.detail;
       final line = detail != null && detail.isNotEmpty
           ? detail
           : (question ? l10n.commonWaitingAnswer : l10n.commonWaitingApproval);
       return make(
         LiveKind.waiting,
-        target,
+        request.target,
         counted(line),
         question ? l10n.liveChipQuestion : l10n.liveChipApproval,
         question ? l10n.liveFocusChipQuestion : l10n.liveFocusChipApproval,

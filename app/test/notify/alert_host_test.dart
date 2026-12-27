@@ -1,10 +1,13 @@
 // The in-app half: banner over any page, tap routing (notification or banner),
 // and the "is the chat on screen" signal (lib/ui/notify/chat_alert_host.dart).
 
+import 'package:dsh_app/pets/pet_overlay_bridge.dart';
 import 'package:dsh_app/runtime/runtime_state.dart';
 import 'package:dsh_app/state/bots_state.dart';
 import 'package:dsh_app/state/connection_state.dart';
+import 'package:dsh_app/state/eva_ui_state.dart' show evaUiBuild;
 import 'package:dsh_app/state/hosts_state.dart';
+import 'package:dsh_app/state/live_activity_state.dart';
 import 'package:dsh_app/state/notify_state.dart';
 import 'package:dsh_app/state/sessions_state.dart';
 import 'package:dsh_app/state/settings_state.dart';
@@ -64,6 +67,7 @@ void main() {
     NotifySystemStatus? system,
     Widget? page,
     bool drawer = false,
+    ValueChanged<bool>? onReveal,
   }) async {
     if (system != null) channel.system = system;
     final conn = fakeHostConnection();
@@ -75,7 +79,7 @@ void main() {
                 body: Builder(
                   builder: (context) => Column(
                     children: [
-                      const ChatAlertHost(),
+                      ChatAlertHost(onReveal: onReveal),
                       TextButton(
                         onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute<void>(
@@ -133,8 +137,41 @@ void main() {
     expect(container.read(activeHostProvider), HostRef.local);
   });
 
+  testWidgets('a live tap reveals the selected chat over the shell and leaves that route open', (tester) async {
+    late final ProviderContainer container;
+    container = await pumpHome(
+      tester,
+      onReveal: (animate) {
+        expect(animate, isFalse);
+        final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+        expect(navigator.canPop(), isFalse);
+        final session = container.read(currentSessionProvider);
+        navigator.push(MaterialPageRoute<void>(builder: (_) => Scaffold(body: Text('对话 $session'))));
+      },
+    );
+    await openPage(tester);
+    channel.tapController.add(const NotifyTap(host: HostRef.local, sessionId: 's2', kind: 'live', eventId: 'q1'));
+    await tester.pumpAndSettle();
+    expect(find.text('对话 s2'), findsOneWidget);
+    expect(find.text('设置页'), findsNothing);
+  });
+
+  testWidgets('EVA keeps the live activity active without the floating pet', (tester) async {
+    final container = await pumpHome(tester, drawer: true);
+    expect(container.exists(liveActivityBridgeProvider), isTrue);
+    expect(container.exists(petOverlayBridgeProvider), isFalse);
+  }, skip: !evaUiBuild);
+
   testWidgets('the banner shows over a pushed page and opens its conversation', (tester) async {
-    final container = await pumpHome(tester);
+    late final ProviderContainer container;
+    String? revealed;
+    container = await pumpHome(
+      tester,
+      onReveal: (animate) {
+        expect(animate, isTrue);
+        revealed = container.read(currentSessionProvider);
+      },
+    );
     await openPage(tester);
     source.emit(approval('e1', 's1'));
     await tester.pump();
@@ -146,6 +183,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('设置页'), findsNothing);
     expect(container.read(currentSessionProvider), 's1');
+    expect(revealed, 's1');
     expect(find.text('等你确认：运行命令'), findsNothing);
     expect(channel.cancelledGroups, contains('local:local|s1'));
   });

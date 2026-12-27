@@ -1205,6 +1205,7 @@ class _AgentChatScreenState extends ConsumerState<AgentChatScreen> with WidgetsB
                                             ],
                                           ),
                                         ),
+                                        EvaHubAndroidShellSection(tokens: evaTokens),
                                       ],
                                     ),
                                   ),

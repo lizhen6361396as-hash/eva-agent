@@ -939,6 +939,104 @@ test('a room the person deletes is stopped, unlisted, and still gone after a res
   await assert.rejects(s2.rooms.say({ room: id, text: 'hello' }), /there is no room/);
 });
 
+test('follow-up requirements remind only the lead (or directed seat) to add board tasks while excluding chitchat', async t => {
+  const seen = { a: [], b: [] };
+  const s = await stage(t, ['a', 'b'], async ({ agent, text }) => {
+    seen[agent].push(text);
+    return /opened a room/.test(text) ? 'on it' : 'PASS';
+  });
+  const id = await s.rooms.open({ agents: ['a', 'b'], cwd: '/work', text: 'initial work' });
+  await s.settle();
+
+  // Broadcast follow-up: lead ('a') gets board-add guidance excluding chitchat; non-lead ('b') does not duplicate.
+  await s.rooms.say({ room: id, text: '请再加一个导出功能' });
+  await s.settle();
+  const leadWake = seen.a.at(-1);
+  const memberWake = seen.b.at(-1);
+  assert.match(leadWake, /work with add/);
+  assert.match(leadWake, /not chitchat/);
+  assert.doesNotMatch(memberWake, /work with add/);
+
+  // Directed follow-up to 'b': 'b' gets board-add guidance excluding chitchat.
+  await s.rooms.say({ room: id, to: 'b', text: '帮我补一下单测' });
+  await s.settle();
+  const directedWake = seen.b.at(-1);
+  assert.match(directedWake, /work with add/);
+  assert.match(directedWake, /not chitchat/);
+});
+
+test('explicit prefixes (追加需求：/新增任务：/task) create board cards directly with dedup, attachment, and assignment while chitchat does not', async t => {
+  const turns = [];
+  const s = await stage(t, ['a', 'b'], async ({ agent, text, call }) => {
+    turns.push({ agent, text });
+    if (/opened a room/.test(text)) return 'on it';
+    if (offered(text) && text.includes('支持导出报告')) {
+      await call('work', { take: offered(text) });
+      await call('work', { ask: 'Which format?' });
+    }
+    return 'PASS';
+  });
+  const id = await s.rooms.open({ agents: ['a', 'b'], cwd: '/work', text: 'initial work' });
+  await s.settle();
+
+  // Chitchat must not auto-create any task.
+  await s.rooms.say({ room: id, text: '好了咩' });
+  await s.settle();
+  assert.equal(s.room(id).board().size, 0);
+
+  // Explicit prefix with attachment and @seat preserves message, attachment, and `for` assignment.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  turns.length = 0;
+  await s.rooms.say({
+    room: id,
+    to: 'b',
+    text: '追加需求：支持导出报告',
+    files: [{ name: 'spec.png', mediaType: 'image/png', data: png }],
+  });
+  await s.settle();
+  const board1 = [...s.room(id).board().values()];
+  assert.equal(board1.length, 1);
+  assert.equal(board1[0].title, '支持导出报告');
+  assert.equal(board1[0].for, 'b');
+  const sayRecord = s.room(id).all().find(r => r.say === '追加需求：支持导出报告');
+  assert.ok(sayRecord, 'original say message is preserved');
+  assert.equal(sayRecord.files?.length, 1, 'attachment is preserved');
+  assert.deepEqual(sayRecord.to, ['b'], 'recipient is preserved');
+  assert.equal(sayRecord.about, board1[0].id);
+  assert.equal(turns.length, 1, 'only the board offer wakes an agent');
+  assert.equal(turns[0].agent, 'b');
+  assert.match(turns[0].text, /spec\.png/);
+
+  // Duplicate unfinished same-title card is skipped.
+  await s.rooms.say({ room: id, text: '新增任务：支持导出报告' });
+  await s.settle();
+  assert.equal(s.room(id).board().size, 1);
+
+  // `/task` prefix with a new title creates a second card.
+  await s.rooms.say({ room: id, text: '/task 修复深色模式对比度' });
+  await s.settle();
+  assert.equal(s.room(id).board().size, 2);
+  assert.ok([...s.room(id).board().values()].some(task => task.title === '修复深色模式对比度'));
+
+  const long = '很长的任务'.repeat(60);
+  await s.rooms.say({ room: id, text: `/task ${long}` });
+  await s.rooms.say({ room: id, text: `/task ${long}` });
+  assert.equal(s.room(id).board().size, 3, 'dedup matches the stored title');
+});
+
+test('each rooms keep prefixed messages as chat follow-ups', async t => {
+  const seen = [];
+  const s = await stage(t, ['a', 'b'], async ({ text }) => { seen.push(text); return 'PASS'; });
+  const id = await s.rooms.open({ agents: ['a', 'b'], cwd: '/work', text: 'review', each: true });
+  await s.settle();
+  const size = s.room(id).board().size;
+  await s.rooms.say({ room: id, to: 'b', text: '/task another view' });
+  await s.settle();
+  assert.equal(s.room(id).board().size, size);
+  assert.match(seen.at(-1), /The person says to you.*\n\n\/task another view/);
+  assert.doesNotMatch(seen.at(-1), /work with add/);
+});
+
 test('at random: no task is left in idle hands, and nothing runs on for ever', async () => {
   const total = { rooms: 0, tasks: 0, done: 0, freed: 0, asked: 0, paused: 0, turns: 0 };
   for (let seed = 1; seed <= Number(process.env.RUNS ?? 150); seed++) {

@@ -4,7 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../l10n/l10n.dart';
+import '../../phone/android_shell_channel.dart';
+import '../../state/android_features.dart';
 import '../../state/eva_ui_state.dart';
+import '../../state/phone_state.dart';
+import '../common/risk_notice.dart';
+import '../phone/android_shell_page.dart';
 import 'eva_liquid_glass.dart';
 import 'eva_theme.dart';
 import 'eva_visuals.dart';
@@ -379,6 +385,119 @@ class EvaHubPersonaSection extends ConsumerWidget {
             current.description,
             style: TextStyle(fontSize: 11, color: tokens.textSecondary),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Quick Android Shell opt-in inside [showEvaComposerHubSheet]. Only flips the
+/// shell's own switch; channel setup stays on AndroidShellPage, and execution
+/// still asks for its per-command confirmation.
+class EvaHubAndroidShellSection extends ConsumerStatefulWidget {
+  const EvaHubAndroidShellSection({super.key, required this.tokens});
+
+  final EvaThemeTokens tokens;
+
+  @override
+  ConsumerState<EvaHubAndroidShellSection> createState() => _EvaHubAndroidShellSectionState();
+}
+
+class _EvaHubAndroidShellSectionState extends ConsumerState<EvaHubAndroidShellSection> {
+  static const _channel = AndroidShellChannel();
+
+  AndroidShellStatus _status = const AndroidShellStatus();
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(ref.read(phoneProvider.notifier).refreshStatus());
+    unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    final status = await _channel.status();
+    if (!mounted) return;
+    setState(() {
+      _status = status;
+      _loading = false;
+    });
+  }
+
+  Future<void> _toggle(bool enabled) async {
+    if (_busy || _loading || !_status.supported) return;
+    if (enabled) {
+      final l10n = context.l10n;
+      final accepted = await confirmRisk(
+        context,
+        RiskNotice(
+          id: 'phone.android-shell.enable',
+          level: RiskLevel.high,
+          title: l10n.androidShellRiskTitle,
+          body: l10n.androidShellRiskBody,
+          action: l10n.androidShellRiskAction,
+        ),
+      );
+      if (!accepted || !mounted) return;
+      final phone = ref.read(phoneProvider);
+      if (!phone.loaded || !phone.status.ready || !phone.status.enabled) return;
+    }
+    setState(() => _busy = true);
+    final result = await _channel.configure(enabled: enabled, backend: _status.backend);
+    if (mounted) await _refresh();
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!result.ok) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(androidShellErrorText(context.l10n, result.errorCode ?? 'invalidResponse'))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (ref.watch(operatingSystemProvider) != 'android') return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final phone = ref.watch(phoneProvider);
+    final tokens = widget.tokens;
+    final status = _status;
+    final reason = status.reasonCode;
+    final canSetup = !_loading && status.supported && !_busy;
+    final subtitle = _loading
+        ? l10n.phoneNotReadyYet
+        : !status.supported
+        ? androidShellErrorText(l10n, reason ?? 'invalidResponse')
+        : reason != null
+        ? androidShellErrorText(l10n, reason)
+        : !status.enabled
+        ? l10n.androidShellErrorDisabled
+        : status.ready
+        ? l10n.androidShellReady
+        : l10n.androidShellErrorNotConnected;
+    final canToggle = canSetup &&
+        (status.enabled || (phone.loaded && phone.status.ready && phone.status.enabled));
+    return EvaHubSection(
+      tokens: tokens,
+      title: l10n.androidShellTitle,
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.androidShellEnable,
+                  style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: tokens.textPrimary),
+                ),
+                const SizedBox(height: 2),
+                Text(subtitle, style: TextStyle(fontSize: 11, color: tokens.textSecondary)),
+              ],
+            ),
+          ),
+          Switch(value: status.enabled, onChanged: canToggle ? (value) => unawaited(_toggle(value)) : null),
         ],
       ),
     );

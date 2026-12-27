@@ -292,23 +292,19 @@ class _AntigravityRiskGuardPageState extends ConsumerState<AntigravityRiskGuardP
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  ChoiceChip(
-                    label: const Text('1 路（默认合规）'),
-                    selected: cap == 1,
-                    onSelected: _busy || cap == 1 ? null : (_) => unawaited(_updateConcurrency(1)),
-                  ),
-                  ChoiceChip(
-                    label: const Text('2 路（手动单聊并行）'),
-                    selected: cap == 2,
-                    onSelected: _busy || cap == 2 ? null : (_) => unawaited(_updateConcurrency(2)),
-                  ),
+                  for (final n in const [1, 2, 3, 4])
+                    ChoiceChip(
+                      label: Text(n == 1 ? '1 路（默认合规）' : '$n 路（手动单聊并行）'),
+                      selected: cap == n,
+                      onSelected: _busy || cap == n ? null : (_) => unawaited(_updateConcurrency(n)),
+                    ),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
-                '默认 1 路合规单并发；蜂巢多 Agent 自动协作永久硬锁 1 路。正常手动单聊最高可调至 2 路。',
+                '默认 1 路合规单并发；蜂巢多 Agent 自动协作永久硬锁 1 路。正常手动单聊最高可调至 4 路。',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),

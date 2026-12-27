@@ -225,7 +225,7 @@ test('saveGuard replaces the file via temp file + rename instead of writing in p
   assert.deepEqual(readdirSync(dir), ['antigravity-guard.json']);
 });
 
-test('guard settings default to 1, soft network reminder by default, and cap manual chat at 2', async t => {
+test('guard settings default to 1, soft network reminder by default, and cap manual chat at 4', async t => {
   const { mod } = await guardFixture(t, 'settings-hard');
   assert.equal(mod.guardSettings().maxConcurrentAgy, 1);
   assert.equal(mod.guardSettings().maxHiveConcurrentAgy, 1);
@@ -237,7 +237,9 @@ test('guard settings default to 1, soft network reminder by default, and cap man
   assert.equal(mod.updateGuardSettings({ strictNetworkGuard: false }).strictNetworkGuard, false);
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 0 }).maxConcurrentAgy, 1);
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 2 }).maxConcurrentAgy, 2);
-  assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 3 }).maxConcurrentAgy, 2);
+  assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 3 }).maxConcurrentAgy, 3);
+  assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 4 }).maxConcurrentAgy, 4);
+  assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 5 }).maxConcurrentAgy, 4);
 });
 
 test('enforceAgyNetworkGate stays non-blocking by default and blocks when strictNetworkGuard is enabled', async t => {
@@ -272,7 +274,7 @@ test('enforceAgyNetworkGate stays non-blocking by default and blocks when strict
   assert.equal(allowed.allowed, true);
 });
 
-test('enforceAgySend enforces default 1-way, manual 2-way cap, hive 1-way hard lock, and optional strict Clash check', async t => {
+test('enforceAgySend enforces default 1-way, manual 4-way cap, hive 1-way hard lock, and optional strict Clash check', async t => {
   const { mod } = await guardFixture(t, 'send-gate');
   let mode = 'ok';
   stubFetch(t, () => {
@@ -287,13 +289,15 @@ test('enforceAgySend enforces default 1-way, manual 2-way cap, hive 1-way hard l
   assert.equal(defaultBlocked.allowed, false);
   assert.match(defaultBlocked.error, /并发上限（1 路/);
 
-  // User opts into 2-way manual chat.
-  mod.updateGuardSettings({ maxConcurrentAgy: 2 });
+  // User opts into 4-way manual chat.
+  mod.updateGuardSettings({ maxConcurrentAgy: 4 });
   const manualSecond = await mod.enforceAgySend({ key: 'acp:agy/a', runningOthers: 1, isHive: false, hasPrompt: true });
   assert.equal(manualSecond.allowed, true);
-  const manualThird = await mod.enforceAgySend({ key: 'acp:agy/a', runningOthers: 2, isHive: false, hasPrompt: true });
-  assert.equal(manualThird.allowed, false);
-  assert.match(manualThird.error, /并发上限（2 路/);
+  const manualFourth = await mod.enforceAgySend({ key: 'acp:agy/a', runningOthers: 3, isHive: false, hasPrompt: true });
+  assert.equal(manualFourth.allowed, true);
+  const manualFifth = await mod.enforceAgySend({ key: 'acp:agy/a', runningOthers: 4, isHive: false, hasPrompt: true });
+  assert.equal(manualFifth.allowed, false);
+  assert.match(manualFifth.error, /并发上限（4 路/);
 
   // Even with manual cap=2, Hive remains hard-locked to 1-way concurrency.
   const hiveBlocked = await mod.enforceAgySend({ key: 'acp:agy/h', runningOthers: 1, isHive: true, hasPrompt: true });

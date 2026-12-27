@@ -27,8 +27,8 @@ class ChatAlertHost extends ConsumerStatefulWidget {
   /// Optional: the host itself draws nothing.
   final Widget? child;
 
-  /// A tap is opening a conversation: the shell closes its drawer, animated
-  /// for the banner (true), at once for a system notification (false).
+  /// After selecting the conversation, the shell reveals it, animated for
+  /// the banner (true), at once for a system notification (false).
   final ValueChanged<bool>? onReveal;
 
   @override
@@ -92,11 +92,13 @@ class _ChatAlertHostState extends ConsumerState<ChatAlertHost> {
   Future<void> _onTap(NotifyTap tap) async {
     if (tap.kind == 'test') return;
     if (!mounted || !await DiscardGuard.confirmLeave(context) || !mounted) return;
-    widget.onReveal?.call(false);
     // A Bot or group chat notification opens that chat.
     if (openDsBotTap(context, tap)) return;
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
     ref.read(chatAlertsProvider.notifier).open(tap.host, tap.sessionId);
+    // EVA pushes the selected conversation as a route. Popping after this
+    // callback would immediately close the very page the tap just opened.
+    widget.onReveal?.call(false);
   }
 
   @override
@@ -119,7 +121,7 @@ class _ChatAlertHostState extends ConsumerState<ChatAlertHost> {
 class AlertBannerLayer extends ConsumerStatefulWidget {
   const AlertBannerLayer({super.key, this.onOpened});
 
-  /// After a tap has popped back to the chat and before it opens the conversation.
+  /// After a tap has popped back to the shell and selected the conversation.
   final VoidCallback? onOpened;
 
   @override
@@ -161,8 +163,8 @@ class _AlertBannerLayerState extends ConsumerState<AlertBannerLayer> {
     final alerts = ref.read(chatAlertsProvider.notifier);
     alerts.dismissBanner(alert);
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
-    widget.onOpened?.call();
     alerts.open(alert.host, alert.sessionId);
+    widget.onOpened?.call();
   }
 
   @override
