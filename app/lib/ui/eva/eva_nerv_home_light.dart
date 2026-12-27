@@ -201,7 +201,7 @@ class _EvaNervArchiveLightHomeState extends State<EvaNervArchiveLightHome>
                                     end: Alignment.bottomCenter,
                                     colors: [
                                       const Color(0xFFF4F1E9).withValues(alpha: 0.72),
-                                      Colors.transparent,
+                                      const Color(0x00F4F1E9),
                                     ],
                                   ),
                                 ),

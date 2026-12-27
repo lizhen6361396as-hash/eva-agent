@@ -154,7 +154,7 @@ class _EvaAppearanceSectionState extends ConsumerState<EvaAppearanceSection> {
               selected: state.mode,
               onChanged: (mode) => unawaited(controller.setMode(mode)),
             ),
-            if (state.isEva)
+            if (state.isEva) ...[
               SettingsSegmentTile<EvaBgPreset>(
                 title: '内置昼夜双版背景',
                 subtitle: '自动跟随浅色/深色主题无缝切换对应背景图',
@@ -166,6 +166,23 @@ class _EvaAppearanceSectionState extends ConsumerState<EvaAppearanceSection> {
                 selected: state.bgPreset,
                 onChanged: (preset) => unawaited(controller.setBgPreset(preset)),
               ),
+              SettingsSegmentTile<EvaSwitchFx>(
+                icon: Icons.animation_outlined,
+                title: '首页切换动效',
+                subtitle: reduceMotion
+                    ? '系统已开启减少动画，切换动效自动停用'
+                    : '首页四个入口与四个界面之间的转场风格',
+                segments: const [
+                  PillSegment(EvaSwitchFx.depth, '景深'),
+                  PillSegment(EvaSwitchFx.sharedAxis, '同轴'),
+                  PillSegment(EvaSwitchFx.atField, '力场'),
+                  PillSegment(EvaSwitchFx.glitch, '故障'),
+                  PillSegment(EvaSwitchFx.none, '关闭'),
+                ],
+                selected: state.switchFx,
+                onChanged: reduceMotion ? null : (fx) => unawaited(controller.setSwitchFx(fx)),
+              ),
+            ],
           ],
         ),
         if (state.isEva) ...[

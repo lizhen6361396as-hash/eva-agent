@@ -24,6 +24,19 @@ enum EvaUiMode { eva, standard }
 /// - [beach]: Sunlit ocean beach duo (White Archive) + moonlit ocean beach duo (Dark Cockpit).
 enum EvaBgPreset { gallery, silhouette, classic, beach }
 
+/// Transition effect when moving between Home and its four entries / tabs.
+enum EvaSwitchFx {
+  depth('景深'),
+  sharedAxis('同轴'),
+  atField('力场'),
+  glitch('故障'),
+  none('关闭');
+
+  const EvaSwitchFx(this.label);
+
+  final String label;
+}
+
 /// Top-level shell destinations (strictly 2 visible tabs: `01 对话` & `02 指挥部`;
 /// `capabilities` kept in enum only for backward compatibility with legacy callsites).
 enum EvaShellTab { chat, hive, capabilities }
@@ -85,6 +98,7 @@ class EvaUiState {
     this.clockSkin = 'eoe',
     this.gaugeMetric = 'power',
     this.replyPersona = EvaReplyPersona.off,
+    this.switchFx = EvaSwitchFx.depth,
     this.loaded = false,
   });
 
@@ -146,6 +160,7 @@ class EvaUiState {
   final String clockSkin; // 'eoe' | 'roe'
   final String gaugeMetric; // 'power' | 'hive' | 'health'
   final EvaReplyPersona replyPersona;
+  final EvaSwitchFx switchFx;
   final bool loaded;
 
   bool get isEva => evaUiBuild && mode == EvaUiMode.eva;
@@ -202,6 +217,7 @@ class EvaUiState {
     String? clockSkin,
     String? gaugeMetric,
     EvaReplyPersona? replyPersona,
+    EvaSwitchFx? switchFx,
     bool? loaded,
   }) => EvaUiState(
     mode: mode ?? this.mode,
@@ -229,6 +245,7 @@ class EvaUiState {
     clockSkin: clockSkin ?? this.clockSkin,
     gaugeMetric: gaugeMetric ?? this.gaugeMetric,
     replyPersona: replyPersona ?? this.replyPersona,
+    switchFx: switchFx ?? this.switchFx,
     loaded: loaded ?? this.loaded,
   );
 }
@@ -256,6 +273,7 @@ class EvaUiController extends Notifier<EvaUiState> {
   static const _clockSkinKey = 'eva_ui.clock_skin';
   static const _gaugeMetricKey = 'eva_ui.gauge_metric';
   static const _replyPersonaKey = 'eva_ui.reply_persona';
+  static const _switchFxKey = 'eva_ui.switch_fx';
 
   late Future<void> _loaded;
 
@@ -292,6 +310,8 @@ class EvaUiController extends Notifier<EvaUiState> {
       final savedGaugeMetric = (rawMetric == 'hive' || rawMetric == 'health') ? rawMetric! : 'power';
       final savedPersona =
           EvaReplyPersona.values.asNameMap()[prefs.getString(_replyPersonaKey)] ?? EvaReplyPersona.off;
+      final savedSwitchFx =
+          EvaSwitchFx.values.asNameMap()[prefs.getString(_switchFxKey)] ?? EvaSwitchFx.depth;
       state = EvaUiState(
         mode: mode,
         character: character,
@@ -318,6 +338,7 @@ class EvaUiController extends Notifier<EvaUiState> {
         clockSkin: savedClockSkin,
         gaugeMetric: savedGaugeMetric,
         replyPersona: savedPersona,
+        switchFx: savedSwitchFx,
         loaded: true,
       );
     } catch (_) {
@@ -569,6 +590,13 @@ class EvaUiController extends Notifier<EvaUiState> {
     return _set(
       (s) => s.copyWith(clockSkin: normalized),
       (p) => p.setString(_clockSkinKey, normalized),
+    );
+  }
+
+  Future<void> setSwitchFx(EvaSwitchFx fx) {
+    return _set(
+      (s) => s.copyWith(switchFx: fx),
+      (p) => p.setString(_switchFxKey, fx.name),
     );
   }
 

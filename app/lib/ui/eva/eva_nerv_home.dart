@@ -25,6 +25,7 @@ import 'eva_cadillac_cockpit.dart';
 import 'eva_memory_page.dart';
 import 'eva_nerv_home_light.dart';
 import 'eva_single_chat_scope.dart';
+import 'eva_switch_fx.dart';
 import 'eva_tactical_kit.dart';
 import 'eva_theme.dart';
 
@@ -101,7 +102,14 @@ class _EvaNervHomeScreenState extends ConsumerState<EvaNervHomeScreen> with Widg
 
   void _push(BuildContext context, Widget page) {
     Feel.tick();
-    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page)));
+    final eva = ref.read(evaUiProvider);
+    final reduceMotion = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final fx = eva.effectiveEnableMotion && !reduceMotion ? eva.switchFx : EvaSwitchFx.none;
+    unawaited(
+      Navigator.of(context).push(
+        evaSwitchFxRoute(fx: fx, builder: (_) => page),
+      ),
+    );
   }
 
   void _toggleVisualState(bool currentlyDark) {

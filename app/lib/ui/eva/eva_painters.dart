@@ -31,7 +31,7 @@ class EvaSceneAtmospherePainter extends CustomPainter {
         colors: [
           primary.withValues(alpha: isDark ? 0.09 : 0.05),
           secondary.withValues(alpha: isDark ? 0.04 : 0.025),
-          Colors.transparent,
+          secondary.withValues(alpha: 0),
         ],
       ).createShader(Offset.zero & size);
     canvas.drawRect(Offset.zero & size, glow);
@@ -79,7 +79,7 @@ class EvaLightHeroKineticPainter extends CustomPainter {
           colors: [
             const Color(0xFFFFF2C6).withValues(alpha: 0.19 + 0.09 * pulse),
             const Color(0xFFFFD88A).withValues(alpha: 0.08 + 0.04 * pulse),
-            Colors.transparent,
+            const Color(0x00FFD88A),
           ],
           stops: const [0.0, 0.55, 1.0],
         ).createShader(Offset.zero & size);
@@ -226,9 +226,9 @@ class EvaVermilionWaveSheenPainter extends CustomPainter {
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [
-          Colors.transparent,
+          const Color(0x00FFE9BD),
           const Color(0xFFFFE9BD).withValues(alpha: 0.18),
-          Colors.transparent,
+          const Color(0x00FFE9BD),
         ],
       ).createShader(rect);
     canvas.drawRect(rect, paint);

@@ -20,6 +20,7 @@ import 'eva_command_drawer.dart';
 import 'eva_hive_tab.dart';
 import 'eva_inbox_tab.dart';
 import 'eva_nerv_home.dart';
+import 'eva_switch_fx.dart';
 import 'eva_theme.dart';
 
 /// Top-level NERV Dual-Mode 2-Tab Shell (`01 对话` + hexagonal `+` + `02 指挥部`).
@@ -136,6 +137,8 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     // Unified 5-slot 45° EVA Tactical Dock across Home (0), Chat List (1), Hive (2), and Core (3).
     final showBottomDock = !keyboardOpen;
     final activeDockSlot = tabIndex == 1 ? 2 : (showCores ? 3 : (showChatList ? 1 : 0));
+    final fx = eva.effectiveEnableMotion && !AppMotion.reduced(context) ? eva.switchFx : EvaSwitchFx.none;
+    final fxAccent = tokens.accentPrimary;
 
     return PopScope(
       canPop: false,
@@ -165,50 +168,52 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
           children: [
             TickerMode(
               enabled: tabIndex == 0,
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 380),
-                switchInCurve: AppMotion.glide,
-                switchOutCurve: Curves.easeInCubic,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0.035, 0),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
-                  ),
+              child: EvaSwitchFxReveal(
+                fx: fx,
+                active: tabIndex == 0,
+                accent: fxAccent,
+                child: AnimatedSwitcher(
+                  duration: AppMotion.of(context, evaSwitchFxDuration(fx)),
+                  switchInCurve: Curves.linear,
+                  switchOutCurve: Curves.linear,
+                  transitionBuilder: (child, anim) =>
+                      evaBuildSwitchFx(context, fx, child, anim, accent: fxAccent),
+                  child: showCores
+                      ? EvaAgentSwitchPage(
+                          key: const ValueKey('eva-cores-tab'),
+                          onOpenDrawer: _openDrawer,
+                          embedded: true,
+                        )
+                      : showChatList
+                      ? EvaInboxTab(
+                          key: const ValueKey('eva-inbox-list'),
+                          onOpenDrawer: _openDrawer,
+                          showHomeBack: eva.isEva,
+                          onBackToHome: _backToNervHome,
+                          initialSearchOpen: _focusSearchOnOpen,
+                        )
+                      : EvaNervHomeScreen(
+                          key: const ValueKey('eva-nerv-home'),
+                          onOpenDrawer: _openDrawer,
+                          onOpenChats: () => _enterChatList(openSearch: false),
+                          onOpenSearch: () => _enterChatList(openSearch: true),
+                          onOpenHive: () {
+                            Feel.tick();
+                            ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.hive);
+                          },
+                          onOpenCores: _enterCoresTab,
+                        ),
                 ),
-                child: showCores
-                    ? EvaAgentSwitchPage(
-                        key: const ValueKey('eva-cores-tab'),
-                        onOpenDrawer: _openDrawer,
-                        embedded: true,
-                      )
-                    : showChatList
-                    ? EvaInboxTab(
-                        key: const ValueKey('eva-inbox-list'),
-                        onOpenDrawer: _openDrawer,
-                        showHomeBack: eva.isEva,
-                        onBackToHome: _backToNervHome,
-                        initialSearchOpen: _focusSearchOnOpen,
-                      )
-                    : EvaNervHomeScreen(
-                        key: const ValueKey('eva-nerv-home'),
-                        onOpenDrawer: _openDrawer,
-                        onOpenChats: () => _enterChatList(openSearch: false),
-                        onOpenSearch: () => _enterChatList(openSearch: true),
-                        onOpenHive: () {
-                          Feel.tick();
-                          ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.hive);
-                        },
-                        onOpenCores: _enterCoresTab,
-                      ),
               ),
             ),
             TickerMode(
               enabled: tabIndex == 1,
-              child: EvaHiveTab(onOpenDrawer: _openDrawer),
+              child: EvaSwitchFxReveal(
+                fx: fx,
+                active: tabIndex == 1,
+                accent: fxAccent,
+                child: EvaHiveTab(onOpenDrawer: _openDrawer),
+              ),
             ),
           ],
         ),
