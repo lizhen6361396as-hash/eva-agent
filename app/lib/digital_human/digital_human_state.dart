@@ -72,8 +72,7 @@ class DigitalHumanSettingsController extends AsyncNotifier<DigitalHumanSettings>
   }
 
   Future<void> setEnabled(bool enabled) async {
-    final current = state.value;
-    final settings = current != null ? current : await ref.read(digitalHumanSettingsProvider.future);
+    final DigitalHumanSettings settings = state.value ?? await ref.read(digitalHumanSettingsProvider.future);
     await save(settings.copyWith(enabled: enabled));
   }
 }
