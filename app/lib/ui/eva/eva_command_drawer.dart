@@ -29,7 +29,6 @@ import 'eva_memory_page.dart';
 import 'eva_router_page.dart';
 import 'eva_theme.dart';
 import 'eva_visuals.dart';
-import '../../live_avatar/live_avatar_page.dart';
 
 Future<Directory> _evaCustomMediaDir() async {
   final base = await getApplicationSupportDirectory();
@@ -534,13 +533,6 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
                   subtitle: '工具插件 · 技能 · 原生插件总入口',
                   tokens: tokens,
                   onTap: () => _push(context, const PluginsScreen()),
-                ),
-                _DrawerTile(
-                  icon: Icons.face_retouching_natural,
-                  title: '动态立绘',
-                  subtitle: '本地轻量角色 · 呼吸/眨眼/点按反应',
-                  tokens: tokens,
-                  onTap: () => _push(context, const LiveAvatarPage()),
                 ),
                 _DrawerTile(
                   icon: Icons.settings_outlined,
