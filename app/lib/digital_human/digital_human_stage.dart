@@ -45,7 +45,13 @@ class _EvaDigitalHumanLayerState extends ConsumerState<EvaDigitalHumanLayer> {
   DigitalHumanClient? _client;
   String _clientKey = '';
 
-  MediaVideoChannel get _media => _channel ??= ref.read(mediaVideoChannelProvider);
+  MediaVideoChannel get _media {
+    final existing = _channel;
+    if (existing != null) return existing;
+    final channel = ref.read(mediaVideoChannelProvider);
+    _channel = channel;
+    return channel;
+  }
 
   @override
   void didUpdateWidget(covariant EvaDigitalHumanLayer oldWidget) {
@@ -63,7 +69,7 @@ class _EvaDigitalHumanLayerState extends ConsumerState<EvaDigitalHumanLayer> {
     if (done != null && !done.isCompleted) done.complete();
     final channel = _channel;
     if (channel != null) {
-      for (final handle in (_idleHandle, _speechHandle)) {
+      for (final handle in <MediaVideoHandle?>[_idleHandle, _speechHandle]) {
         if (handle != null) {
           unawaited(channel.close(handle.texture).catchError((Object _) {}));
         }

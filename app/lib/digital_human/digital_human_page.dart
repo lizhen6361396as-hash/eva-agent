@@ -324,7 +324,8 @@ class _DigitalHumanPreviewPlayerState extends ConsumerState<_DigitalHumanPreview
   Future<void> _open() async {
     final generation = ++_generation;
     _timer?.cancel();
-    final channel = _channel ??= ref.read(mediaVideoChannelProvider);
+    final channel = _channel ?? ref.read(mediaVideoChannelProvider);
+    _channel = channel;
     final old = _handle;
     _handle = null;
     if (old != null) {
