@@ -1760,7 +1760,6 @@ export class Rooms {
       if (!agentSpec) throw new PeerError('each invited member needs an agent');
       if (!there.some(({ id }) => id === agentSpec)) throw new PeerError(`there is no ${agentSpec}; call peers to see who is here`);
       const customName = item.name !== undefined && item.name !== null ? validateSeatName(item.name) : '';
-      const roleName = !customName && typeof roles[agentSpec] === 'string' && roles[agentSpec].trim() ? roles[agentSpec].trim() : '';
       const model = str(item.model).slice(0, 256) || undefined;
       const effort = str(item.effort).slice(0, 128) || undefined;
       const cwd = str(item.cwd).slice(0, 4096) || undefined;
@@ -1831,7 +1830,7 @@ export class Rooms {
           agent: item.agent,
           label: item.label,
           host: item.host,
-          name: item.customName || item.roleName || undefined,
+          name: item.customName || undefined,
           cwd: item.cwd,
           model: item.model,
           effort: item.effort,
@@ -2040,6 +2039,7 @@ export class Rooms {
           throw new PeerError(`session ${session} does not belong to ${spec.agent}`);
         }
       }
+      const roleName = !customName && typeof roles[agentSpec] === 'string' && roles[agentSpec].trim() ? roles[agentSpec].trim() : '';
       const isFirst = item.first !== undefined ? item.first === true : first.includes(agentSpec);
       return { ...spec, host, customName, roleName, cwd, mode, model, effort, session, first: isFirst };
     });
@@ -2068,7 +2068,7 @@ export class Rooms {
           agent: item.agent,
           label: item.label,
           host: item.host,
-          name: item.customName || undefined,
+          name: item.customName || item.roleName || undefined,
           cwd: item.cwd,
           mode: item.mode,
           model: item.model,
