@@ -78,6 +78,13 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
   };
   const currentSelectionOf = agent => agent?.model?.current?.() ?? defaultSelection();
 
+  const supportedEfforts = async (agent, { provider, model }) => {
+    const llm = ctx.get('llm') ?? (agent?.loopCtx ?? agent?.ctx)?.get?.('llm');
+    if (typeof llm?.resolveModelInfo !== 'function') return undefined;
+    const { reasoning } = await llm.resolveModelInfo(provider, model);
+    return reasoning?.efforts.map(({ id }) => id) ?? [];
+  };
+
   const resolveProvider = async (agent, modelId) => {
     const llm = ctx.get('llm') ?? (agent?.loopCtx ?? agent?.ctx)?.get?.('llm');
     const currentProvider = currentSelectionOf(agent)?.provider;
@@ -142,22 +149,24 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
     } else {
       throw new Error('no model is selected for this DSH session');
     }
-    // Re-read current selection after async model resolution so a concurrent setEffort is not overwritten.
-    const latest = target.model.current?.() ?? cur;
-    const nextEffort = hasEffort
-      ? (cleanEffort ?? undefined)
-      : (desiredEfforts.has(key) ? (desiredEfforts.get(key) ?? undefined) : latest?.reasoningEffort);
-    await Promise.resolve(target.model.select({
-      provider,
-      model: modelId,
-      ...(nextEffort ? { reasoningEffort: nextEffort } : {}),
-    }));
+    const selection = { provider, model: modelId };
+    const effortOf = current => hasEffort ? cleanEffort
+      : desiredEfforts.has(key) ? desiredEfforts.get(key) : current?.reasoningEffort;
+    if (effortOf(target.model.current?.() ?? cur)) {
+      const allowed = await supportedEfforts(target, selection);
+      const latest = target.model.current?.() ?? cur;
+      // An effort-only edit must not switch back to a route the user just left.
+      if (!cleanModel && latest && (latest.provider !== provider || latest.model !== modelId)) return;
+      const nextEffort = effortOf(latest);
+      if (nextEffort && (allowed === undefined || allowed.includes(nextEffort))) selection.reasoningEffort = nextEffort;
+    }
+    await Promise.resolve(target.model.select(selection));
     if (typeof target.model.current === 'function') {
       desiredModels.delete(key);
       desiredEfforts.delete(key);
     } else {
       if (cleanModel) desiredModels.set(key, `${provider}/${modelId}`);
-      if (hasEffort) desiredEfforts.set(key, cleanEffort);
+      if (hasEffort || desiredEfforts.has(key)) desiredEfforts.set(key, selection.reasoningEffort ?? null);
     }
     peers?.asking();
   };
@@ -330,6 +339,17 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
     // Pictures go as image parts. A model that cannot take them refuses the prompt: it is sent again as words,
     // which name where the files are.
     deliver: async (key, requestId, text, pictures = []) => {
+      // A resumed Hive session may already have an incompatible effort in its saved selection.
+      const target = await ensureAgent(key);
+      const selected = target?.model?.current?.();
+      if (selected?.reasoningEffort) {
+        const allowed = await supportedEfforts(target, selected);
+        const latest = target.model.current();
+        if (allowed && !allowed.includes(selected.reasoningEffort) && latest?.provider === selected.provider &&
+            latest.model === selected.model && latest.reasoningEffort === selected.reasoningEffort) {
+          await target.model.select({ provider: selected.provider, model: selected.model });
+        }
+      }
       const send = content => controller().prompt({ requestId, sessionId: key.slice(PREFIX.length), mode: 'queue', content }, AbortSignal.timeout(60_000));
       const words = { type: 'text', text };
       if (pictures.length === 0) await send([words]);
