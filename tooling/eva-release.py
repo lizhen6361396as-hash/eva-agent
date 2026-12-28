@@ -94,13 +94,26 @@ def api(path: str, method: str = "GET", data: object | None = None) -> object:
         body = json.dumps(data).encode("utf-8")
         headers["Content-Type"] = "application/json"
     request = urllib.request.Request(API + path, method=method, data=body, headers=headers)
-    try:
-        with urllib.request.urlopen(request, timeout=40) as response:
-            raw = response.read()
-    except urllib.error.HTTPError as error:
-        detail = error.read().decode("utf-8", "replace")[:600]
-        fail(f"GitHub API {method} {path} → HTTP {error.code}\n{detail}")
-    return json.loads(raw) if raw else None
+    last = ""
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(request, timeout=40) as response:
+                raw = response.read()
+            return json.loads(raw) if raw else None
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")[:600]
+            if error.code >= 500 and attempt < 3:
+                last = f"HTTP {error.code}\n{detail}"
+                time.sleep(4 * (attempt + 1))
+                continue
+            fail(f"GitHub API {method} {path} → HTTP {error.code}\n{detail}")
+        except (urllib.error.URLError, OSError) as error:
+            if attempt < 3:
+                last = str(error)
+                time.sleep(4 * (attempt + 1))
+                continue
+            fail(f"GitHub API {method} {path} 网络错误：{error}")
+    fail(f"GitHub API {method} {path} 重试失败：{last}")
 
 
 def parse_time(value: str) -> float:
@@ -164,9 +177,22 @@ def sync_and_push_source() -> str:
             "GIT_COMMITTER_NAME": "EVA Agent Contributors",
             "GIT_COMMITTER_EMAIL": "eva-agent@users.noreply.github.com",
         }
-        git("-c", "credential.helper=", "push", PUBLIC_REMOTE, f"{PUBLIC_BRANCH}:{PUBLIC_BRANCH}", cwd=OPENSOURCE_DIR, env=env)
+        pushed = None
+        for attempt in range(4):
+            pushed = git("-c", "credential.helper=", "push", PUBLIC_REMOTE, f"{PUBLIC_BRANCH}:{PUBLIC_BRANCH}", cwd=OPENSOURCE_DIR, env=env, check=False)
+            if pushed.returncode == 0:
+                break
+            time.sleep(4 * (attempt + 1))
+        if pushed.returncode != 0:
+            fail(f"推送公开仓库失败：{pushed.stderr.strip()[-400:]}")
         local = git("rev-parse", "HEAD", cwd=OPENSOURCE_DIR).stdout.strip()
-        remote = git("ls-remote", PUBLIC_REMOTE, f"refs/heads/{PUBLIC_BRANCH}", cwd=OPENSOURCE_DIR, env=env).stdout.split()[0]
+        deadline = time.time() + 60
+        remote = ""
+        while time.time() < deadline:
+            remote = (api(f"/repos/{PUBLIC_REPO}/branches/{PUBLIC_BRANCH}").get("commit") or {}).get("sha", "")
+            if remote == local:
+                break
+            time.sleep(3)
         if local != remote:
             fail(f"公开仓库 main 与本地不一致：{local} != {remote}")
         log(f"      已推送 {PUBLIC_REPO}@{PUBLIC_BRANCH} → {local[:12]}")
