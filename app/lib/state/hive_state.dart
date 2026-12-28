@@ -518,12 +518,29 @@ class HiveModel {
   /// Where [room] stands still with work left: nobody is at it, and a word gets it going
   /// again. A moment between two turns is none.
   RoomTask? stuck(HiveRoom room, int now) {
-    if (room.view.paused || now - room.last < 90_000 || room.question != null || heldUp(room).isNotEmpty) return null;
+    if (room.view.paused || now - room.last < 20_000 || room.question != null || heldUp(room).isNotEmpty) return null;
     if (room.cells.values.any((id) => cells[id]?.busy ?? false)) return null;
     // A member on a device out of reach works on there.
     final away = {for (final seat in room.away) seat.id};
     if (room.view.tasks.values.any((task) => task.state == RoomTaskState.doing && away.contains(task.who))) return null;
     return room.view.tasks.values.where((task) => task.state != RoomTaskState.done).firstOrNull;
+  }
+
+  /// Whether [room] has no board tasks yet, nobody is busy or waiting, and no agent has
+  /// answered the latest prompt from the person after a short grace window.
+  bool stalledWithoutTasks(HiveRoom room, int now) {
+    if (room.view.paused ||
+        room.view.each ||
+        room.view.tasks.isNotEmpty ||
+        room.view.records.isEmpty ||
+        room.view.settled ||
+        now - room.last < 15_000 ||
+        room.question != null ||
+        heldUp(room).isNotEmpty ||
+        room.away.isNotEmpty) {
+      return false;
+    }
+    return !room.cells.values.any((id) => cells[id]?.busy ?? false);
   }
 
   /// The cells that work with [id] on something.

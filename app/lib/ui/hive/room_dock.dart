@@ -57,8 +57,9 @@ class RoomDock extends StatelessWidget {
   Widget build(BuildContext context) {
     final view = room.view, watch = room.source.watch, who = roomWorkers(room, model);
     final doing = view.tasks.values.any((task) => task.state == RoomTaskState.doing);
-    final tasks = view.paused || doing || stuck != null || view.tasks.isNotEmpty;
-    final still = view.paused || stuck != null;
+    final stalledIdle = model.stalledWithoutTasks(room, now);
+    final tasks = view.paused || doing || stuck != null || stalledIdle || view.tasks.isNotEmpty;
+    final still = view.paused || stuck != null || stalledIdle;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
       child: BackdropGroup(

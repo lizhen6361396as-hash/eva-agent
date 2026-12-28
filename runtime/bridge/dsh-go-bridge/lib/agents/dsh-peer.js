@@ -195,7 +195,7 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
       };
       void applySelection(key, pending, { agent }).catch(error => ctx.logger?.warn?.(`dsh-peer: ${key} could not apply pending model/effort (${error?.message ?? error})`));
     }
-    if (wanted()) equip(agent);
+    if (peers || wanted()) equip(agent);
   });
 
   // `approval/request` and `user-questions/request` go down a chain of answerers (the clients of the
@@ -296,6 +296,8 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
         resolvedAgent = found?.agent;
       }
       const key = PREFIX + (sessionId ?? (await controller().create({ cwd })).sessionId);
+      const liveNow = liveAgent(key) ?? resolvedAgent;
+      if (liveNow) equip(liveNow);
       const defaults = !sessionId ? ((await defaultsOf()?.of?.(agentId)) ?? {}) : {};
       const targetMode = mode ?? defaults.mode;
       if (targetMode) {
@@ -341,6 +343,7 @@ export function mountDshPeer(ctx, { getPeers, wanted, skips = () => false, peerD
     deliver: async (key, requestId, text, pictures = []) => {
       // A resumed Hive session may already have an incompatible effort in its saved selection.
       const target = await ensureAgent(key);
+      if (target) equip(target);
       const selected = target?.model?.current?.();
       if (selected?.reasoningEffort) {
         const allowed = await supportedEfforts(target, selected);

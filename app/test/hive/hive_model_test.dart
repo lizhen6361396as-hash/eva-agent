@@ -611,4 +611,39 @@ void main() {
     await _waitFor(() => desktopWatch.view.neighbours.isEmpty);
     expect(desktopHost.node.reaches('phone-engine-node'), isFalse);
   });
+
+  test('room with no tasks and no response surfaces stalledWithoutTasks after grace window', () {
+    final log = RoomLog();
+    var atTime = hiveNow;
+    void add(Map<String, Object?> body) =>
+        log.know(RoomRecord.fromJson({'id': '${++atTime}.pc', 'at': [atTime, 'pc'], 'time': atTime, ...body})!);
+    add({'by': 'you', 'open': {'title': '分工测试'}});
+    add({'by': 'you', 'seat': {'id': 'dsh', 'agent': 'dsh', 'node': 'pc', 'label': 'DSH', 'name': '统领'}});
+    add({'by': 'you', 'seat': {'id': 'dsh-2', 'agent': 'dsh', 'node': 'pc', 'label': 'DSH', 'name': '干事'}});
+    add({'by': 'you', 'say': '大家开始干活', 'start': true});
+
+    HiveModel buildModel({bool busy = false}) => HiveModel.of([
+      HiveSource(
+        host: hiveSample().last.host,
+        name: '电脑',
+        phone: false,
+        view: HiveHostView(
+          id: 'pc',
+          name: '电脑',
+          agents: const [(id: 'dsh', label: 'DSH')],
+          sessions: [hiveSession('dsh/1', room: 'r1', busy: busy)],
+          rooms: {'r1': log},
+          talk: const [],
+        ),
+      ),
+    ]);
+
+    final idle = buildModel(), room = idle.rooms.single, l10n = lookupL10n(const Locale('zh'));
+    expect(idle.stalledWithoutTasks(room, room.last + 5_000), isFalse);
+    expect(idle.stalledWithoutTasks(room, room.last + 20_000), isTrue);
+    expect(roomStatus(l10n, room, idle, room.last + 20_000).$2, isTrue);
+
+    final busy = buildModel(busy: true);
+    expect(busy.stalledWithoutTasks(busy.rooms.single, busy.rooms.single.last + 20_000), isFalse);
+  });
 }

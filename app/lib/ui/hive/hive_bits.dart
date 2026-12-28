@@ -533,6 +533,14 @@ List<({String agent, String name})> roomMarks(HiveRoom room) => [
   if (model.heldUp(room).firstOrNull case final cell?) return (l10n.roomHeldUp(cell.name), true);
   if (view.paused) return (l10n.hiveStopped, false);
   if (model.stuck(room, now) case final task?) return (l10n.hiveStuck(task.title), true);
+  if (model.stalledWithoutTasks(room, now)) {
+    return (
+      l10n.localeName.startsWith('zh')
+          ? '当前无人开工，发句话或用「追加需求：…」派单'
+          : 'Nobody started yet — send a message or /task to start',
+      true,
+    );
+  }
   final doing = tasks.where((task) => task.state == RoomTaskState.doing).toList()
     ..sort((a, b) => b.progress.compareTo(a.progress));
   String name(String? seat) => switch (view.seats[seat]) {

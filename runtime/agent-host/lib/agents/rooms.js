@@ -54,7 +54,10 @@ const findSeat = (seats, ref) => {
 const mentionsOf = (text, seats, selfId) => {
   const found = [];
   for (const [, token] of String(text ?? '').matchAll(/(?<![A-Za-z0-9_./-])@([\p{L}\p{N}_-]+)(?![A-Za-z0-9_/-])/gu)) {
-    const seat = findSeat(seats, token) ?? [...seats.values()].find(each => each.name && /[^\x00-\x7f]/.test(each.name) && token.startsWith(each.name));
+    const rolePrefixMatches = [...seats.values()].filter(each => each.id !== selfId && each.name && each.name.includes(' · ') && each.name.split(' · ', 1)[0].trim().toLowerCase() === token.toLowerCase());
+    const seat = findSeat(seats, token)
+      ?? (rolePrefixMatches.length === 1 ? rolePrefixMatches[0] : undefined)
+      ?? [...seats.values()].find(each => each.name && /[^\x00-\x7f]/.test(each.name) && token.startsWith(each.name));
     if (seat && seat.id !== selfId && !found.includes(seat.id)) found.push(seat.id);
   }
   return found;
@@ -551,7 +554,10 @@ export class Rooms {
       const replyWake = wakes.some(wake => wake.room === room.id && wake.reply);
       const finished = wakes.find(wake => wake.room === room.id && wake.finish);
       // A finish review always delivers its closing summary to the person even if the reviewer posted a note mid-turn.
-      if (outcome === 'completed' && replyWake && (finished || !seat.spoke) && !/^\W*pass\W*$/i.test(str(text))) this.#say(room, seat.id, text, [YOU]);
+      if (outcome === 'completed' && replyWake && (finished || !seat.spoke) && !/^\W*pass\W*$/i.test(str(text))) {
+        const mentioned = finished ? [] : mentionsOf(text, room.seats, seat.id);
+        this.#say(room, seat.id, text, [YOU, ...mentioned]);
+      }
       seat.spoke = false;
       seat.refused = outcome === 'refused';
       if (outcome === 'completed') { room.opening = undefined; room.openingDone = true; }
@@ -785,7 +791,7 @@ export class Rooms {
   /** A task meant for one member is that one's, unless it cannot be had: then anybody's. */
   #may(room, task, seat) {
     const owner = task.for && task.for !== seat.id ? room.seats.get(task.for) : undefined;
-    return !owner || owner.out || !this.#reached(owner);
+    return !owner || owner.out || !this.#reached(owner) || Boolean(room.tried?.has(`${task.id} ${owner.id}`));
   }
 
   #idleSeat(room, seat) {
@@ -814,8 +820,12 @@ export class Rooms {
       const at = idle.findIndex(seat => can(seat) && !room.passed.has(`${task.id} ${seat.id}`));
       if (at < 0) {
         // Everybody let it go by and nobody is at anything: one of them has to try. If it
-        // cannot either, it is the person's turn.
-        const seat = idle.length === able.length && room.offers.size === 0 && !room.passed.has(task.id) ? idle.find(can) : undefined;
+        // cannot either, it is the person's turn. An explicitly assigned task does not wait
+        // for unrelated busy members once its owner is idle.
+        const assignedOwner = task.for ? idle.find(s => s.id === task.for && can(s)) : undefined;
+        const seat = !room.passed.has(task.id)
+          ? (assignedOwner ?? (idle.length === able.length && room.offers.size === 0 ? idle.find(can) : undefined))
+          : undefined;
         if (!seat) continue;
         room.passed.add(task.id);
         this.#change(room, seat.id, task, { state: 'doing', who: seat.id });
@@ -825,7 +835,8 @@ export class Rooms {
       const [seat] = idle.splice(at, 1);
       room.passed.add(`${task.id} ${seat.id}`);
       room.offers.set(task.id, seat.id);
-      this.#wake(room, seat, `${this.#address(room)} has work nobody is doing: ${task.id} "${task.title}". Take it (work with take: "${task.id}") and do it, or end your turn and it goes to another.${note}`, { offer: task.id, files });
+      const assignedNote = task.for === seat.id ? 'This task is assigned to you. ' : '';
+      this.#wake(room, seat, `${this.#address(room)} has work nobody is doing: ${task.id} "${task.title}". ${assignedNote}Take it (work with take: "${task.id}") and do it, or end your turn and it goes to another.${note}`, { offer: task.id, files });
     }
     this.#finish(room);
   }
@@ -898,7 +909,7 @@ export class Rooms {
     }
     const others = able.filter(seat => seat !== first).map(({ id }) => id), opening = `The person opened a room and wants this:\n\n${openingText}\n\n`;
     const also = along.length > 0 ? ` ${along.map(({ id }) => id).join(' and ')} ${along.length > 1 ? 'start' : 'starts'} on it with you and will take parts as soon as the list has some, so put them there first thing.` : '';
-    const split = others.length > 0 ? ` If it splits into parts that touch different files, put them on the list (work with add) and take one; ${others.join(' and ')} will be woken for the rest.${also} If it does not, do it yourself, and before you finish have one of them look over what you did (send to ${this.#address(room)}/${others[0]}): fresh eyes see more.` : '';
+    const split = others.length > 0 ? ` If it splits into parts that touch different files, put them on the list (work with add, setting \`for\` to a member's id when matching their assigned role/duty) and take one; ${others.join(' and ')} will be woken for the rest.${also} Only adding tasks with work (add) or @mentioning a member actually wakes them — writing a plan in plain text wakes nobody. If it does not split, do it yourself, and before you finish have one of them look over what you did (send to ${this.#address(room)}/${others[0]}): fresh eyes see more.` : '';
     if (fresh.includes(first)) this.#wake(room, first, `${opening}Start on it.${split} Say last how you go about it or what came of it: the point in one short sentence on a line of its own, then what the person has to know.`, { reply: true });
     for (const seat of fresh) {
       if (seat !== first) this.#wake(room, seat, `${opening}${first.id} works out its parts and puts them on the list. You start on it at the same time: read up on it now, and take a part as soon as the list has one for you (work), or add one that is missing. Change no files before you have taken a part. Say last what you took and what came of it; if there was nothing for you, say only PASS.`, { reply: true });

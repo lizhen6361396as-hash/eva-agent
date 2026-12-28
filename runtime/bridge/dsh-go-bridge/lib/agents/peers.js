@@ -264,9 +264,11 @@ export class Peers {
   /** `outcome`: completed, stopped (somebody ended it), refused (it was not allowed to go on) or failed. */
   ended(key, outcome = 'completed', why) {
     const party = this.#parties.get(key);
-    if (!party?.turn) return;
-    const { turn } = party;
-    party.turn = undefined;
+    if (!party) return;
+    const turn = party.turn ?? (party.next ? { ctx: party.next.ctx, wakes: party.next.wakes ?? [], text: '', held: [], heard: Date.now() } : undefined);
+    if (!turn) return;
+    if (party.turn) party.turn = undefined;
+    else party.next = undefined;
     this.#release(party, undefined);
     const pendingFor = ctx => ctx !== undefined && (
       [...this.#asks.values()].some(ask => open(ask) && ask.from === key && ask.ctx === ctx)
