@@ -81,6 +81,7 @@ jobs:
             lib/state/update_state.dart \
             lib/ui/eva/ \
             lib/digital_human/ \
+            lib/live_avatar/ \
             lib/ui/chat/chat_screen.dart \
             lib/ui/chat/agent_chat_screen.dart \
             lib/ui/chat/agent/agent_empty_state.dart \

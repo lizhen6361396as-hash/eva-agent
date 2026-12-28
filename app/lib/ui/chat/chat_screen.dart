@@ -101,6 +101,7 @@ import '../wallpaper/wallpaper_backdrop.dart';
 import '../workspace/workspace_switcher.dart' show showWorkspaceSheet;
 import '../workspace/workspaces_page.dart';
 import '../../digital_human/digital_human_stage.dart';
+import '../../live_avatar/live_avatar_layer.dart';
 import 'balance_widgets.dart';
 import 'chat_chrome.dart';
 import 'chat_header.dart';
@@ -3210,6 +3211,7 @@ class _ZeroInsetPluginOverlay extends StatelessWidget {
         children: [
           PluginOverlayLayer(sessionId: sessionId),
           EvaDigitalHumanLayer(sessionId: sessionId),
+          EvaLiveAvatarLayer(sessionId: sessionId),
         ],
       ),
     ),
