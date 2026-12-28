@@ -1,0 +1,173 @@
+# EVA 立绘工坊（独立 Android App，与 EVA Agent 并存）：本地选图、预览、导出立绘 ZIP。
+# 仅手动触发；release 签名复用仓库签名 secrets，缺省时拒绝 debug 签名回退。
+name: EVA Avatar Studio APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: eva-avatar-studio-apk-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Shanghai
+  FLUTTER_VERSION: 3.47.7
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: 依赖、分析与测试
+        working-directory: avatar_studio
+        run: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          flutter test
+
+      - name: 读取版本号
+        id: version
+        run: |
+          set -euo pipefail
+          code=$(python3 tooling/build_number.py)
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "versionName=1.0.0 versionCode=$code"
+
+      - name: 写入 release 签名配置
+        id: signing
+        working-directory: avatar_studio/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?missing KEYSTORE_BASE64 secret; refusing debug signing}"
+          : "${STORE_PASSWORD:?missing KEYSTORE_PASSWORD}"
+          : "${KEY_ALIAS:?missing KEY_ALIAS}"
+          : "${KEY_PASSWORD:?missing KEY_PASSWORD}"
+          store="$RUNNER_TEMP/eva-studio-release.keystore"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$store"
+          keytool -J-Duser.language=en -list -keystore "$store" \
+            -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+          cert_sha256=$(keytool -J-Duser.language=en -list -v -keystore "$store" \
+            -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" \
+            | sed -n 's/^[[:space:]]*SHA256:[[:space:]]*//p' | head -n 1 \
+            | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ ${#cert_sha256} -eq 64 ]] || { echo "could not read release certificate SHA-256" >&2; exit 1; }
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$store" "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > key.properties
+          chmod 600 key.properties
+          echo "cert_sha256=$cert_sha256" >> "$GITHUB_OUTPUT"
+          echo "Release signing configured for alias $KEY_ALIAS (certificate SHA-256 $cert_sha256)"
+
+      - name: 编译 EVA 立绘工坊
+        working-directory: avatar_studio
+        env:
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-arm64 \
+            --build-name 1.0.0 --build-number "$VERSION_CODE"
+
+      - name: 清理临时签名材料
+        if: always()
+        run: rm -f "$RUNNER_TEMP/eva-studio-release.keystore" avatar_studio/android/key.properties
+
+      - name: 核验 APK 元信息与 release 签名
+        env:
+          EXPECTED_CERT_SHA256: ${{ steps.signing.outputs.cert_sha256 }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          python3 - << 'PY'
+          import glob, os, re, subprocess, sys
+
+          apk = "avatar_studio/build/app/outputs/flutter-apk/app-release.apk"
+          assert os.path.isfile(apk), f"missing {apk}"
+          expected = os.environ["EXPECTED_CERT_SHA256"].strip().lower()
+          ver_code = os.environ["VERSION_CODE"].strip()
+          assert len(expected) == 64, f"invalid EXPECTED_CERT_SHA256: {expected!r}"
+
+          sdk = os.environ.get("ANDROID_HOME") or os.environ.get("ANDROID_SDK_ROOT") or ""
+          assert sdk, "ANDROID_HOME/ANDROID_SDK_ROOT not set"
+          bt_dirs = sorted(glob.glob(os.path.join(sdk, "build-tools", "*")))
+          assert bt_dirs, f"no build-tools under {sdk}"
+          tools = bt_dirs[-1]
+          apksigner = os.path.join(tools, "apksigner")
+          aapt = os.path.join(tools, "aapt2") if os.path.exists(os.path.join(tools, "aapt2")) else os.path.join(tools, "aapt")
+          print(f"Using build-tools: {tools}")
+
+          b = subprocess.run([aapt, "dump", "badging", apk], capture_output=True, text=True)
+          if b.returncode != 0:
+              print("aapt stderr:", b.stderr, file=sys.stderr)
+              sys.exit(b.returncode)
+          pkg_lines = [ln for ln in b.stdout.splitlines() if ln.startswith(("package:", "application-label"))]
+          print("\n".join(pkg_lines))
+          expected_pkg = f"package: name='io.github.ccch1mneyyy.eva_avatar_studio' versionCode='{ver_code}' versionName='1.0.0'"
+          assert expected_pkg in b.stdout, f"unexpected package line; expected {expected_pkg!r}"
+          assert "application-label:'EVA 立绘工坊'" in b.stdout, "missing application-label:'EVA 立绘工坊'"
+
+          v = subprocess.run([apksigner, "verify", "-v", "--print-certs", apk], capture_output=True, text=True)
+          print(v.stdout)
+          if v.returncode != 0:
+              print("apksigner stderr:", v.stderr, file=sys.stderr)
+              sys.exit(v.returncode)
+          assert "Verifies" in v.stdout, "APK signature does not report Verifies"
+          assert "CN=Android Debug" not in v.stdout, "refusing Android Debug certificate"
+          digests = sorted({m.lower() for m in re.findall(r"(?:Signer #\d+|V\d+(?:\.\d+)?\s+Signer:)\s+certificate SHA-256 digest:\s*([0-9a-fA-F]{64})", v.stdout)})
+          assert len(digests) == 1, f"expected 1 signer digest, got {digests}"
+          assert digests[0] == expected, f"signer digest mismatch: {digests[0]} != {expected}"
+
+          with open("avatar_studio/build/app/outputs/flutter-apk/VERIFY.txt", "w", encoding="utf-8") as f:
+              f.write(
+                  f"package=io.github.ccch1mneyyy.eva_avatar_studio\n"
+                  f"label=EVA 立绘工坊\n"
+                  f"versionName=1.0.0\n"
+                  f"versionCode={ver_code}\n"
+                  f"signing=repo-release\n"
+                  f"cert_sha256={digests[0]}\n"
+              )
+          print(f"Verified package, label, version and release signature for {apk}")
+          PY
+
+      - name: 生成单一 APK artifact 与 SHA256SUMS
+        id: package
+        working-directory: avatar_studio/build/app/outputs/flutter-apk
+        run: |
+          set -euo pipefail
+          artifact="eva-avatar-studio-1.0.0-arm64.apk"
+          cp app-release.apk "$artifact"
+          sha256sum "$artifact" > SHA256SUMS
+          cat SHA256SUMS
+          cat VERIFY.txt
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eva-avatar-studio-apk
+          if-no-files-found: error
+          path: |
+            avatar_studio/build/app/outputs/flutter-apk/${{ steps.package.outputs.artifact }}
+            avatar_studio/build/app/outputs/flutter-apk/SHA256SUMS
+            avatar_studio/build/app/outputs/flutter-apk/VERIFY.txt
