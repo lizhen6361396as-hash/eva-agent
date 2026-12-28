@@ -1,0 +1,12 @@
+# 运行本服务（API + 任务队列 + Provider 外壳）
+fastapi>=0.110
+uvicorn>=0.27
+pydantic>=2.5
+httpx>=0.26
+PyYAML>=6.0
+
+# 可选：ComfyUI WebSocket 进度监听（缺省时自动回退 HTTP 轮询）
+websockets>=12
+
+# 测试
+pytest>=8.0

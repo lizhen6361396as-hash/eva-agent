@@ -100,6 +100,7 @@ import '../theme/theme.dart';
 import '../wallpaper/wallpaper_backdrop.dart';
 import '../workspace/workspace_switcher.dart' show showWorkspaceSheet;
 import '../workspace/workspaces_page.dart';
+import '../../digital_human/digital_human_stage.dart';
 import 'balance_widgets.dart';
 import 'chat_chrome.dart';
 import 'chat_header.dart';
@@ -3204,7 +3205,13 @@ class _ZeroInsetPluginOverlay extends StatelessWidget {
     child: MediaQuery(
       // The layout already reserves the native chrome and keyboard.
       data: MediaQuery.of(context).copyWith(padding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
-      child: PluginOverlayLayer(sessionId: sessionId),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          PluginOverlayLayer(sessionId: sessionId),
+          EvaDigitalHumanLayer(sessionId: sessionId),
+        ],
+      ),
     ),
   );
 }
