@@ -1,16 +1,22 @@
 # EVA Agent 独立变体：基于 DSH Go 基线 + 双 UI 视觉适配。
 # 包名 io.github.ccch1mneyyy.dsh_app.eva，应用名 EVA Agent，scheme evaagent，
-# 与旧贰号机/原版并存。仅 workflow_dispatch 手动触发，只上传 artifact，
-# 不创建 Release、不安装、不覆盖旧包。优先使用仓库 release 签名 secret；
+# 与旧贰号机/原版并存。仅 workflow_dispatch 手动触发，上传 artifact；
+# 传入 publish=true 时额外创建 GitHub Release（eva-<版本>-<versionCode>）。优先使用仓库 release 签名 secret；
 # 若构建仓未配置 secret，则当场生成独立非 Debug 正式 release 证书（禁止回退 debug 签名）；
 # 上传前用 Android build-tools 核验包名、应用名、版本与正式签名证书。
 name: EVA Agent APK (artifact only)
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 编译成功后创建 GitHub Release（eva-<版本>-<versionCode>）
+        required: false
+        type: boolean
+        default: false
 
 permissions:
-  contents: read
+  contents: write
   actions: read
 
 concurrency:
@@ -20,7 +26,7 @@ concurrency:
 env:
   TZ: Asia/Shanghai
   FLUTTER_VERSION: 3.47.7
-  OFFICIAL_APK: https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.1.0/dsh-go-2.1.0-arm64.apk
+  OFFICIAL_APK: https://github.com/ccch1mneyyy/dsh-Go/releases/download/v2.3.3/dsh-go-2.3.3-arm64.apk
 
 jobs:
   apk:
@@ -105,7 +111,7 @@ jobs:
             test/eva/eva_hive_room_sessions_test.dart \
             test/eva/eva_room_board_test.dart
 
-      - name: 取出官方 2.1.0 运行时并合入多 Agent/蜂巢桥
+      - name: 取出官方 2.3.3 运行时并合入多 Agent/蜂巢桥
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -280,6 +286,29 @@ jobs:
           cat VERIFY.txt
           echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
 
+      - name: 发布 GitHub Release（可选）
+        if: ${{ inputs.publish }}
+        working-directory: app/build/app/outputs/flutter-apk
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: |
+          set -euo pipefail
+          artifact="eva-agent-${VERSION_NAME}-arm64.apk"
+          tag="eva-${VERSION_NAME}-${VERSION_CODE}"
+          sha=$(awk '{print $1}' SHA256SUMS)
+          notes=$(printf 'Android arm64 · %s（%s）· 正式签名\n\n源码提交：%s\n\nAPK SHA-256：%s' "$VERSION_NAME" "$VERSION_CODE" "$GITHUB_SHA" "$sha")
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; uploading assets with --clobber."
+            gh release upload "$tag" "$artifact" SHA256SUMS VERIFY.txt -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" "$artifact" SHA256SUMS VERIFY.txt \
+              -R "$GITHUB_REPOSITORY" \
+              --title "EVA Agent ${VERSION_NAME} (${VERSION_CODE})" \
+              --notes "$notes" \
+              --latest
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: eva-agent-apk

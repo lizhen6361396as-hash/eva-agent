@@ -34,6 +34,16 @@ export const agyRelease = {
   dir: '/usr/local/bin',
 };
 
+/** The version the official agy release manifest names; only read on an explicit update check. */
+export async function latestAgyReleaseVersion({ signal } = {}) {
+  if (!agyRelease.platform) return undefined;
+  const response = await fetch(`${agyRelease.manifests}/${agyRelease.platform}.json`, { signal });
+  if (!response.ok) throw new Error(`agy release manifest failed: HTTP ${response.status}`);
+  const manifest = await response.json();
+  const version = typeof manifest?.version === 'string' ? manifest.version.trim() : '';
+  return version || undefined;
+}
+
 /** What installing `id` puts on this host, when the bridge can install it. */
 export function installationOf(id, module) {
   if (id === 'claude') return { kind: 'claude-sdk', version: module.CLAUDE_SDK_VERSION };
@@ -110,24 +120,44 @@ async function installAgy({ signal, onProgress }) {
   }
 }
 
+// Hub tracks its detection separately; it may outlive the install deadline.
+async function verifyUntilStopped(verify, signal) {
+  if (signal.aborted) return { installed: false };
+  let stop;
+  const stopped = new Promise(resolve => { stop = () => resolve({ installed: false }); });
+  signal.addEventListener('abort', stop, { once: true });
+  try { return await Promise.race([verify(), stopped]); }
+  finally { signal.removeEventListener('abort', stop); }
+}
+
 /** `verify()` detects the backend again; an install only counts once detection finds it. */
-export async function installAgent(id, module, dataRoot, { signal, onProgress, verify }) {
+export async function installAgent(id, module, dataRoot, { signal: shutdown, installTimeoutMs = 10 * 60_000, onProgress, verify, env } = {}) {
+  // Registry checks, retries, downloads and verification share one deadline per job.
+  const deadline = AbortSignal.timeout(installTimeoutMs);
+  const signal = shutdown ? AbortSignal.any([shutdown, deadline]) : deadline;
   const spec = installationOf(id, module);
-  if (id === 'claude') return installClaudeSdk(dataRoot, spec.version, { signal, onProgress });
+  if (id === 'claude') {
+    const result = await installClaudeSdk(dataRoot, spec.version, { signal, onProgress, env });
+    // The SDK reports every abort as cancellation in the final diagnostic.
+    if (signal.reason?.name === 'TimeoutError' && !result.ok && Array.isArray(result.tail) && result.tail.length > 0) {
+      result.tail[result.tail.length - 1] = 'SDK installation timed out.';
+    }
+    return result;
+  }
   const manager = spec.kind === 'agy-release' ? 'agy' : 'npm';
   try {
     const result = spec.kind === 'agy-release'
       ? await installAgy({ signal, onProgress })
-      : await installPackages(spec.packages, { global: true, signal, onProgress });
-    let ok = result.code === 0 && !signal?.aborted;
+      : await installPackages(spec.packages, { global: true, signal, onProgress, env });
+    let ok = result.code === 0 && !signal.aborted;
     if (ok) {
-      const detected = await verify();
+      const detected = await verifyUntilStopped(verify, signal);
       ok = detected.installed;
-      if (!ok) result.tail.push(cleanAgentDiagnostic(detected.hint ?? 'The installed command was not found on this host.'));
+      if (!ok && !signal.aborted) result.tail.push(cleanAgentDiagnostic(detected.hint ?? 'The installed command was not found on this host.'));
     }
-    if (signal?.aborted) {
+    if (signal.aborted) {
       ok = false;
-      result.tail.push('Agent installation was cancelled.');
+      result.tail.push(signal.reason?.name === 'TimeoutError' ? 'Agent installation timed out.' : 'Agent installation was cancelled.');
     }
     onProgress?.({ stage: ok ? 'complete' : 'failed', manager });
     return ok ? { ok: true } : { ok: false, tail: result.tail.slice(-20) };

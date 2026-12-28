@@ -56,6 +56,7 @@ class AgentBackendInfo {
     this.stale = false,
     this.loginInSession = false,
     this.installVersion,
+    this.latestVersion,
     this.resumable = false,
     this.apiKey,
   });
@@ -75,6 +76,7 @@ class AgentBackendInfo {
       stale: asBool(map['stale']) ?? false,
       loginInSession: asBool(map['loginInSession']) ?? false,
       installVersion: asString(asMapOrEmpty(map['install'])['version']),
+      latestVersion: asString(map['latestVersion']),
       resumable: asBool(map['resumable']) ?? false,
       apiKey: map['apiKey'] == null ? null : AgentApiKey.fromJson(map['apiKey']),
     );
@@ -103,6 +105,10 @@ class AgentBackendInfo {
 
   /// The Host can install the missing component itself (the Claude SDK).
   final String? installVersion;
+
+  /// The release the Host found when asked to refresh (agy's official manifest).
+  /// Null unless that check ran and answered.
+  final String? latestVersion;
   final bool resumable;
 
   /// The API key new sessions run on instead of the account sign-in (no tail here).
