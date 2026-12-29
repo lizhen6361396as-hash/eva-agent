@@ -239,6 +239,7 @@ test('guard settings default to 1, soft network reminder by default, and cap man
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 2 }).maxConcurrentAgy, 2);
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 3 }).maxConcurrentAgy, 3);
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 4 }).maxConcurrentAgy, 4);
+  assert.equal(mod.guardSettings().maxHiveConcurrentAgy, 4);
   assert.equal(mod.updateGuardSettings({ maxConcurrentAgy: 5 }).maxConcurrentAgy, 4);
 });
 
@@ -274,7 +275,7 @@ test('enforceAgyNetworkGate stays non-blocking by default and blocks when strict
   assert.equal(allowed.allowed, true);
 });
 
-test('enforceAgySend enforces default 1-way, manual 4-way cap, hive 1-way hard lock, and optional strict Clash check', async t => {
+test('enforceAgySend enforces default 1-way, shared 4-way cap for manual and hive, and optional strict Clash check', async t => {
   const { mod } = await guardFixture(t, 'send-gate');
   let mode = 'ok';
   stubFetch(t, () => {
@@ -299,10 +300,12 @@ test('enforceAgySend enforces default 1-way, manual 4-way cap, hive 1-way hard l
   assert.equal(manualFifth.allowed, false);
   assert.match(manualFifth.error, /并发上限（4 路/);
 
-  // Even with manual cap=2, Hive remains hard-locked to 1-way concurrency.
-  const hiveBlocked = await mod.enforceAgySend({ key: 'acp:agy/h', runningOthers: 1, isHive: true, hasPrompt: true });
+  // Hive shares the same user-configured cap: with cap=4 it may run alongside 3 others.
+  const hiveFourth = await mod.enforceAgySend({ key: 'acp:agy/h', runningOthers: 3, isHive: true, hasPrompt: true });
+  assert.equal(hiveFourth.allowed, true);
+  const hiveBlocked = await mod.enforceAgySend({ key: 'acp:agy/h', runningOthers: 4, isHive: true, hasPrompt: true });
   assert.equal(hiveBlocked.allowed, false);
-  assert.match(hiveBlocked.error, /蜂巢自动协作已硬锁最多 1 路/);
+  assert.match(hiveBlocked.error, /蜂巢自动协作已达并发上限（4 路/);
   const hiveSingle = await mod.enforceAgySend({ key: 'acp:agy/h', runningOthers: 0, isHive: true, hasPrompt: true });
   assert.equal(hiveSingle.allowed, true);
 

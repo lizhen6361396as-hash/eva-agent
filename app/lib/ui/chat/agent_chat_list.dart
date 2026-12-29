@@ -12,9 +12,11 @@ import '../common/bleed.dart';
 import '../features/feature_format.dart' show formatWhen;
 import '../theme/theme.dart';
 import 'agent/agent_cards.dart';
+import 'agent/agent_files.dart' show openAgentFile;
 import 'agent/agent_images.dart';
 import 'chat_list.dart' show ChatRowList, StatusBarTop, replyStampOf;
 import 'chat_rows.dart';
+import 'render/markdown_body.dart' show MarkdownFileScope;
 import 'widgets/approval_card.dart';
 import 'widgets/assistant_message.dart';
 import 'widgets/attachments.dart' show HeldPicture, SentAttachments;
@@ -251,27 +253,38 @@ class _AgentChatListState extends ConsumerState<AgentChatList> {
     );
   }
 
+  Future<void> _openFile(BuildContext context, String path) => openAgentFile(context, ref, path);
+
   @override
   Widget build(BuildContext context) {
     final rows = _rowsFor(
       fold: ref.watch(settingsProvider.select((s) => s.foldCompletedTurns)),
       fluid: AppMotion.fluid(context),
     );
+    // File links in an agent's reply open the file the agent made (its
+    // session is not a DSH workspace session, so it brings its own opener).
+    final cwd = ref.watch(agentChatProvider.select((v) => v.cwd));
+    Widget withFileScope(Widget child) =>
+        MarkdownFileScope(baseDir: cwd, open: _openFile, child: child);
     if (!widget.scrollable) {
-      return Padding(
-        padding: EdgeInsets.only(top: widget.topPadding, bottom: widget.bottomPadding),
-        child: ChatRowList(rows: rows, buildRow: _row, turns: widget.turns, scrollable: false),
+      return withFileScope(
+        Padding(
+          padding: EdgeInsets.only(top: widget.topPadding, bottom: widget.bottomPadding),
+          child: ChatRowList(rows: rows, buildRow: _row, turns: widget.turns, scrollable: false),
+        ),
       );
     }
-    return ChatRowList(
-      rows: rows,
-      buildRow: _row,
-      turns: widget.turns,
-      waiting: widget.readOnly ? 0 : widget.approvals.length + widget.questions.length,
-      topInset: widget.topPadding,
-      bottomInset: widget.bottomPadding,
-      scrolledUnder: widget.scrolledUnder,
-      toTop: widget.toTop,
+    return withFileScope(
+      ChatRowList(
+        rows: rows,
+        buildRow: _row,
+        turns: widget.turns,
+        waiting: widget.readOnly ? 0 : widget.approvals.length + widget.questions.length,
+        topInset: widget.topPadding,
+        bottomInset: widget.bottomPadding,
+        scrolledUnder: widget.scrolledUnder,
+        toTop: widget.toTop,
+      ),
     );
   }
 

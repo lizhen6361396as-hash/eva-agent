@@ -211,7 +211,7 @@ class _AntigravityRiskGuardPageState extends ConsumerState<AntigravityRiskGuardP
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '当前并发 $running / $cap 路 · 指挥部永久硬锁 1 路',
+                          '当前并发 $running / $cap 路 · 单聊与蜂巢共用上限',
                           style: TextStyle(fontSize: 12, color: tokens.textSecondary),
                         ),
                       ],
@@ -304,7 +304,7 @@ class _AntigravityRiskGuardPageState extends ConsumerState<AntigravityRiskGuardP
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
               child: Text(
-                '默认 1 路合规单并发；蜂巢多 Agent 自动协作永久硬锁 1 路。正常手动单聊最高可调至 4 路。',
+                '默认 1 路合规单并发；蜂巢多 Agent 自动协作与手动单聊共用此上限，最高可调至 4 路。',
                 style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ),

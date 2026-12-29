@@ -222,7 +222,7 @@ class SettingsScreen extends ConsumerWidget {
               icon: Icons.verified_user_rounded,
               tint: SettingsHues.ai,
               title: 'Antigravity 风控红线守护中心',
-              subtitle: '风控红线守护 · 单聊上限 4 路 · 指挥部硬锁 1 路',
+              subtitle: '风控红线守护 · 单聊与指挥部共用并发上限（最高 4 路）',
               onTap: () => _push(context, const AntigravityRiskGuardPage()),
             ),
             SettingsTile(

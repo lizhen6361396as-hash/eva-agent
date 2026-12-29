@@ -9,7 +9,6 @@ const CLASH_CACHE_MS = 5_000;
 const CREATE_WINDOW_MS = 60_000;
 const MAX_CREATES = 6;
 const MAX_CONCURRENT_AGY = 4;
-const MAX_HIVE_CONCURRENT_AGY = 1;
 const FALLBACK_GROUPS = ['🤖AI服务', '🔰国外流量', '🚀 节点选择', 'Proxy', 'GLOBAL'];
 const DEFAULTS = {
   strictNetworkGuard: false,
@@ -76,7 +75,7 @@ export function guardSettings() {
   return {
     strictNetworkGuard: s.strictNetworkGuard,
     maxConcurrentAgy: s.maxConcurrentAgy,
-    maxHiveConcurrentAgy: MAX_HIVE_CONCURRENT_AGY,
+    maxHiveConcurrentAgy: s.maxConcurrentAgy,
     hardCapAgy: MAX_CONCURRENT_AGY,
   };
 }
@@ -271,14 +270,13 @@ export async function enforceAgySend({
 } = {}) {
   if (!hasPrompt) return { allowed: true };
   const s = loadGuard();
-  if (isHive) {
-    if (runningOthers >= MAX_HIVE_CONCURRENT_AGY || runningHiveOthers >= MAX_HIVE_CONCURRENT_AGY) {
+  if (runningOthers >= s.maxConcurrentAgy || (isHive && runningHiveOthers >= s.maxConcurrentAgy)) {
+    if (isHive) {
       return {
         allowed: false,
-        error: `风控保护：蜂巢自动协作已硬锁最多 ${MAX_HIVE_CONCURRENT_AGY} 路 Antigravity 并发（当前已有其他 Antigravity 任务运行中）。请等待完成，或让 DeepSeek / OpenCode 席位并行。`,
+        error: `风控保护：蜂巢自动协作已达并发上限（${s.maxConcurrentAgy} 路，当前已有其他 Antigravity 任务运行中）。请等待完成、先停止，或在风控守护里调高并发上限（最高 ${MAX_CONCURRENT_AGY} 路）。`,
       };
     }
-  } else if (runningOthers >= s.maxConcurrentAgy) {
     return {
       allowed: false,
       error: `风控保护：已有 ${runningOthers} 个 Antigravity 对话正在运行，已触发并发上限（${s.maxConcurrentAgy} 路；默认 1 路，硬顶 ${MAX_CONCURRENT_AGY} 路）。请等待完成、先停止，或点「换模型交接」转交其他模型续跑。`,
@@ -323,8 +321,8 @@ export async function runRiskGuardAudit({ runningAgy = 0 } = {}) {
       title: 'Antigravity 分层并发熔断护栏',
       status: s.maxConcurrentAgy === 1 ? 'ok' : 'warn',
       detail: s.maxConcurrentAgy === 1
-        ? `手动单聊 1 路（默认合规）· 蜂巢硬锁 ${MAX_HIVE_CONCURRENT_AGY} 路（运行中 ${runningAgy} 路）`
-        : `手动单聊已调至 ${s.maxConcurrentAgy} 路（硬顶 ${MAX_CONCURRENT_AGY} 路，建议日常保持 1 路）· 蜂巢硬锁 ${MAX_HIVE_CONCURRENT_AGY} 路（运行中 ${runningAgy} 路）`,
+        ? `手动单聊与蜂巢自动协作共用 1 路（默认合规，运行中 ${runningAgy} 路）`
+        : `手动单聊与蜂巢自动协作共用 ${s.maxConcurrentAgy} 路（硬顶 ${MAX_CONCURRENT_AGY} 路，运行中 ${runningAgy} 路）`,
     },
   ];
   const hasFail = items.some(i => i.status === 'fail');

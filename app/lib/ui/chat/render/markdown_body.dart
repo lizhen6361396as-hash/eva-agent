@@ -14,6 +14,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../l10n/l10n.dart';
 import '../../../links/page_links.dart' show openReplyPageLink;
+import '../../../state/artifact_files.dart' show artifactErrorText;
 import '../../../state/artifacts.dart';
 import '../../../state/table_tint_state.dart';
 import '../../../state/workspace_state.dart';
@@ -66,6 +67,22 @@ class MarkdownPatterns extends InheritedWidget {
 
   @override
   bool updateShouldNotify(MarkdownPatterns old) => !identical(old.patterns, patterns);
+}
+
+/// How a reply's file links open in a session that is not a DSH workspace
+/// session (an external agent: Antigravity, Claude, Codex). [open] gets the
+/// resolved path; [baseDir] is where relative links start.
+class MarkdownFileScope extends InheritedWidget {
+  const MarkdownFileScope({super.key, required this.open, this.baseDir, required super.child});
+
+  final Future<void> Function(BuildContext context, String path) open;
+  final String? baseDir;
+
+  static MarkdownFileScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MarkdownFileScope>();
+
+  @override
+  bool updateShouldNotify(MarkdownFileScope old) => old.open != open || old.baseDir != baseDir;
 }
 
 /// 助手正文的 Markdown 渲染。
@@ -323,10 +340,24 @@ class MarkdownBody extends StatefulWidget {
       unawaited(_launchExternalLink(uri));
       return;
     }
-    final scope = MarkdownImageScope.maybeOf(context);
     // `[官网](example.com)`: a site written without https, unless the
     // workspace really has a file by that name.
     final site = bareDomainLink(url);
+    // An external agent's reply (Antigravity, Claude, Codex): its files are
+    // not a DSH workspace session's, so the list supplies its own opener.
+    final fileScope = MarkdownFileScope.maybeOf(context);
+    if (fileScope != null) {
+      final path = workspaceLinkPath(url, baseDir: fileScope.baseDir);
+      if (path != null) {
+        if (site != null) {
+          unawaited(openConfirmedLink(context, site));
+        } else {
+          unawaited(fileScope.open(context, path));
+        }
+      }
+      return;
+    }
+    final scope = MarkdownImageScope.maybeOf(context);
     // Detached share/replay text must not borrow an unrelated active session.
     if (scope == null) {
       if (site != null) unawaited(openConfirmedLink(context, site));
@@ -338,7 +369,48 @@ class MarkdownBody extends StatefulWidget {
       unawaited(_openFileOrSite(context, scope.sessionId, path, site));
       return;
     }
-    _preview(context, scope.sessionId, path);
+    unawaited(_openFileLink(context, scope.sessionId, path));
+  }
+
+  /// A file link in a DSH reply: workspace files keep the in-app preview; a
+  /// local file the workspace cannot see (e.g. `/sdcard/Download/…`) opens
+  /// with the app that handles its type.
+  static Future<void> _openFileLink(BuildContext context, String sessionId, String path) async {
+    ProviderContainer? container;
+    try {
+      container = ProviderScope.containerOf(context, listen: false);
+    } catch (_) {}
+    if (container == null) {
+      if (context.mounted) _preview(context, sessionId, path);
+      return;
+    }
+    final files = container.read(filesChannelProvider);
+    String? host;
+    try {
+      host = await files.resolveGuest(path);
+    } catch (_) {}
+    if (host != null) {
+      var inWorkspace = false;
+      final source = container.read(workspaceSourceProvider(sessionId));
+      if (source != null) {
+        try {
+          await source.stat(path);
+          inWorkspace = true;
+        } catch (_) {}
+      }
+      if (!inWorkspace) {
+        try {
+          await files.open(host, name: baseName(path), mime: mimeTypeOf(path));
+          return;
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(artifactErrorText(e))));
+          }
+          return;
+        }
+      }
+    }
+    if (context.mounted) _preview(context, sessionId, path);
   }
 
   static Future<void> _launchExternalLink(Uri uri) async {

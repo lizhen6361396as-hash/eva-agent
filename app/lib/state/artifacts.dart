@@ -289,7 +289,19 @@ String? resolveWorkspaceLink(String url, {String? baseDir}) {
   final uri = Uri.tryParse(target);
   if (uri == null) return null;
   if (uri.hasScheme) {
-    if (uri.scheme.toLowerCase() != 'file' ||
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme == 'sandbox') {
+      // Gemini CLI / Antigravity file links: `sandbox:/abs/path`.
+      final String p;
+      try {
+        p = Uri.decodeComponent(uri.path);
+      } on FormatException {
+        return null;
+      }
+      if (p.isEmpty || _scheme.hasMatch(p)) return null;
+      return resolveSessionPath(p, cwd: baseDir);
+    }
+    if (scheme != 'file' ||
         (uri.host.isNotEmpty && uri.host.toLowerCase() != 'localhost') ||
         uri.userInfo.isNotEmpty ||
         uri.hasPort) {
