@@ -28,6 +28,7 @@ import '../../feel/feel.dart';
 import '../../l10n/l10n.dart';
 import '../../state/eva_ui_state.dart' show evaUiBuild;
 import '../../state/hive_state.dart';
+import '../../state/room_alerts_state.dart' show viewedRoomProvider;
 import '../chat/empty_actions.dart' show quietCardRim;
 import '../chat/render/markdown_body.dart';
 import '../common/empty_view.dart';
@@ -89,12 +90,18 @@ class _RoomPageState extends ConsumerState<RoomPage> {
   void initState() {
     super.initState();
     _clock = Timer.periodic(const Duration(seconds: 10), (_) => setState(() {}));
+    // Read here: a word to the person in this room is not worth a notification.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(viewedRoomProvider.notifier).set(widget.room);
+    });
   }
 
   @override
   void dispose() {
     _clock.cancel();
     _line.dispose();
+    final viewed = ref.read(viewedRoomProvider);
+    if (viewed == widget.room) ref.read(viewedRoomProvider.notifier).set(null);
     super.dispose();
   }
 

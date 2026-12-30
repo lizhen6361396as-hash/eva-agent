@@ -77,6 +77,9 @@ jobs:
             lib/state/appearance_state.dart \
             lib/state/eva_ui_state.dart \
             lib/state/hive_state.dart \
+            lib/state/room_alerts_state.dart \
+            lib/ui/hive/room_page.dart \
+            lib/ui/notify/chat_alert_host.dart \
             lib/state/launch_screen_state.dart \
             lib/state/update_state.dart \
             lib/ui/eva/ \

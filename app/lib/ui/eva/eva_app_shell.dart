@@ -9,6 +9,7 @@ import '../../feel/feel.dart';
 import '../../state/agent_backend_state.dart';
 import '../../state/eva_ui_state.dart';
 import '../../state/hive_state.dart';
+import '../../state/room_alerts_state.dart';
 import '../../state/session_attention_state.dart';
 import '../chat/agent_chat_screen.dart';
 import '../chat/chat_screen.dart';
@@ -131,6 +132,8 @@ class _EvaAppShellState extends ConsumerState<EvaAppShell> {
     final tabIndex = eva.activeTab == EvaShellTab.hive ? 1 : 0;
     final chatPending = ref.watch(pendingInteractionsProvider.select((m) => m.length));
     final hivePending = ref.watch(hiveProvider.select((m) => m.rooms.where((r) => r.question != null).length));
+    // A room that asks the person reaches them by notification wherever they are.
+    ref.watch(roomAlertsProvider.select((_) => null));
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
     final showCores = tabIndex == 0 && _inCoresTab;
     final showChatList = !showCores && (eva.isStandard || _inSingleChatList);

@@ -12,8 +12,10 @@ import '../../feel/feel.dart';
 import '../../state/connection_state.dart';
 import '../../state/hosts_state.dart';
 import '../../state/notify_state.dart';
+import '../../state/room_alerts_state.dart';
 import '../bots/bot_alerts.dart';
 import '../common/discard_guard.dart';
+import '../hive/room_page.dart';
 import '../theme/app_icons.dart';
 import '../theme/theme.dart';
 
@@ -94,6 +96,12 @@ class _ChatAlertHostState extends ConsumerState<ChatAlertHost> {
     if (!mounted || !await DiscardGuard.confirmLeave(context) || !mounted) return;
     // A Bot or group chat notification opens that chat.
     if (openDsBotTap(context, tap)) return;
+    // A room notification opens the room: its task board and the word that waits.
+    if (tap.kind == roomAlertKind) {
+      Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+      unawaited(Navigator.of(context, rootNavigator: true).push(RoomPage.route(tap.sessionId)));
+      return;
+    }
     Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
     ref.read(chatAlertsProvider.notifier).open(tap.host, tap.sessionId);
     // EVA pushes the selected conversation as a route. Popping after this
