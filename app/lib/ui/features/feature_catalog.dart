@@ -13,6 +13,7 @@ import '../../plugins/native/native_icons.dart';
 import '../../plugins/native/native_state.dart';
 import '../../plugins/seams/seams.dart';
 import '../../state/android_features.dart';
+import '../../state/eva_ui_state.dart';
 import '../../state/plugins_state.dart';
 import '../../state/slim_mode_state.dart';
 import '../common/feature_tile.dart';
@@ -305,7 +306,18 @@ final featureSections = <FeatureSection>[
       title: (l10n) => l10n.hiveTitle,
       summary: (l10n) => l10n.hiveSubtitle,
       icon: AppIcons.hive,
-      native: (_) => const HiveInFront(child: HivePage()),
+      action: (context, ref, _) {
+        // EVA 模式：蜂巢入口统一走 EVA 自己的「03 NERV 指揮部」，
+        // 不再落到 DSH Go 原版的通用 HivePage。
+        if (ref.read(evaUiProvider).isEva) {
+          ref.read(evaUiProvider.notifier).setActiveTab(EvaShellTab.hive);
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          return;
+        }
+        Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const HiveInFront(child: HivePage())),
+        );
+      },
     ),
     FeatureItem.localized(
       id: 'agent-team',
