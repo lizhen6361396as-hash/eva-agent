@@ -121,6 +121,9 @@
     <string name="pet_settings">宠物设置</string>
     <string name="pet_channel">悬浮宠物</string>
     <string name="pet_running">悬浮宠物已开启</string>
+    <string name="digital_human_channel">EVA 数字人</string>
+    <string name="digital_human_running">数字人正在桌面上待命</string>
+    <string name="digital_human_stop">隐藏数字人</string>
     <string name="pet_window_title">DSH 宠物</string>
     <string name="pet_label">宠物</string>
     <string name="pet_open_channel">从宠物打开</string>

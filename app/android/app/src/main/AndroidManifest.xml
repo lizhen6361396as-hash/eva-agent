@@ -294,6 +294,16 @@
                 android:value="Shows the user's floating assistant pet while their remote agent session runs" />
         </service>
 
+        <!-- Keeps the system-overlay digital human alive (digitalhuman/DigitalHumanOverlayService.kt). -->
+        <service
+            android:name=".digitalhuman.DigitalHumanOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the user's floating digital human avatar over other apps" />
+        </service>
+
         <!-- Keeps an active voice call running in the background (speech/VoiceCallService.kt). -->
         <service
             android:name=".speech.VoiceCallService"

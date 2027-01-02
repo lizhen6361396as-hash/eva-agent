@@ -8,6 +8,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../eva/antigravity_economy.dart';
 import '../eva/eva_cached_agent_sessions.dart';
 import '../l10n/l10n.dart';
 import '../share_code/image_shrink.dart';
@@ -1048,6 +1049,9 @@ class AgentChatController extends Notifier<AgentChatView> {
       // An asleep conversation wakes first: the message goes into its own session.
       if (state.session == null) await _session(channel, generation);
       final key = state.session!.key;
+      if (!running) {
+        await _matchAntigravityEconomy(channel, key, trimmed, images.where((d) => d.isImage).length);
+      }
       final shots = [
         for (final draft in images)
           if (draft.isImage) draft,
@@ -1121,6 +1125,32 @@ class AgentChatController extends Notifier<AgentChatView> {
           };
       state = _view(error: unsure ? appL10n.agentSubmitUnsure : _describe(error));
       return submitted;
+    }
+  }
+
+  /// Antigravity 节省模式：新回合前按本轮输入匹配思考档位。
+  /// 只作用于 EVA 构建的 acp:agy 会话；失败静默忽略，不阻塞发送。
+  Future<void> _matchAntigravityEconomy(AgentChannel channel, String key, String text, int images) async {
+    if (!evaUiBuild || _backend != 'acp:agy') return;
+    if (!ref.read(antigravityEconomyProvider).enabled) return;
+    final capabilities = state.capabilities;
+    if (capabilities.efforts.isEmpty) return;
+    final target = pickAntigravityEffort(
+      capabilities.efforts,
+      classifyAntigravityTask(text, images: images),
+    );
+    if (target == null || target == capabilities.effort) return;
+    final previous = capabilities.effort;
+    try {
+      await channel.setEffort(key, target);
+    } catch (_) {
+      return;
+    }
+    if (!ref.mounted || state.session?.key != key) return;
+    _transcript.effort = target;
+    state = _view(capabilities: capabilities.copyWith(effort: target));
+    if (antigravityEffortRank(target) < antigravityEffortRank(previous)) {
+      unawaited(ref.read(antigravityEconomyProvider.notifier).recordDowngrade());
     }
   }
 

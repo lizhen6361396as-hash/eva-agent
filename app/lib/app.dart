@@ -7,6 +7,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/phone_operator_state.dart' show phoneOperatorBridgeProvider;
+import 'app_navigator.dart';
+import 'digital_human/digital_human_controller.dart';
 import 'pets/pet_sheets.dart';
 import 'l10n/l10n.dart';
 import 'performance/performance_state.dart';
@@ -83,6 +85,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
   @override
   void initState() {
     super.initState();
+    if (Platform.isAndroid) unawaited(_restoreDigitalHuman());
     // Start loading the stored tile style now, so 全部功能 opens in it rather
     // than flashing the default first.
     ref.read(tileStyleProvider);
@@ -96,6 +99,16 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     // while it is actually drawing (see RefreshRateService).
     RefreshRateService.instance.start();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  Future<void> _restoreDigitalHuman() async {
+    try {
+      await ref.read(digitalHumanControllerProvider.future);
+      if (!mounted) return;
+      await ref.read(digitalHumanControllerProvider.notifier).restore();
+    } catch (_) {
+      // 数字人配置读取失败不阻挡 App 启动。
+    }
   }
 
   @override
@@ -294,6 +307,7 @@ class _DshAppState extends ConsumerState<DshApp> with WidgetsBindingObserver {
     final reducedChanged = _reducedBefore != null && _reducedBefore != reduced;
     _reducedBefore = reduced;
     return MaterialApp(
+      navigatorKey: appNavigatorKey,
       title: AppInfo.name,
       debugShowCheckedModeBanner: false,
       theme: _light,

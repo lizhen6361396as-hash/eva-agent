@@ -186,6 +186,8 @@ flutter:
     - assets/eva/
     - assets/eva/icons/
     - assets/eva/plates/
+    # 数字人默认待机立绘（数字人资源包首次创建时复制进应用私有目录）。
+    - assets/digital_human/
     - assets/licenses/streaming-asr-model-APACHE-2.0.txt
     # Full upstream WebRTC Android release notices, shown by LicenseRegistry.
     - assets/licenses/webrtc-150.7871.04.md

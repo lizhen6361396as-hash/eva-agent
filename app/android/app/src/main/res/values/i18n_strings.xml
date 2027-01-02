@@ -126,6 +126,9 @@
     <string name="pet_settings">Pet settings</string>
     <string name="pet_channel">Floating pet</string>
     <string name="pet_running">Floating pet is on</string>
+    <string name="digital_human_channel">EVA digital human</string>
+    <string name="digital_human_running">Your digital human is on screen</string>
+    <string name="digital_human_stop">Hide digital human</string>
     <string name="pet_window_title">DSH pet</string>
     <string name="pet_label">Pet</string>
     <string name="pet_open_channel">Open from pet</string>

@@ -4,6 +4,7 @@ import 'package:dsh_client/dsh_client.dart' show ModelInfo;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../eva/antigravity_economy.dart';
 import '../../eva/eva_cost_router.dart';
 import '../../state/models_state.dart';
 import '../chat/model_sheet.dart' show shortModelName;
@@ -18,6 +19,7 @@ class EvaRouterPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(evaCostRouterProvider);
     final controller = ref.read(evaCostRouterProvider.notifier);
+    final agEconomy = ref.watch(antigravityEconomyProvider);
     final catalog = ref.watch(currentModelCatalogProvider);
     final bestT0 = pickBestT0Model(catalog, pinnedKey: router.pinnedT0Key);
     final allModels = <ModelInfo>[
@@ -33,6 +35,19 @@ class EvaRouterPage extends ConsumerWidget {
         style: Theme.of(context).textTheme.bodySmall,
       ),
       children: [
+        SettingsSection(
+          title: 'Antigravity 节省模式',
+          children: [
+            SettingsSwitchTile(
+              icon: Icons.eco_outlined,
+              title: '按任务匹配思考档位',
+              subtitle: '仅对 Antigravity 新回合生效：按本轮复杂度自动匹配低/中/高思考档位，'
+                  '简短任务自动降档省额度（已降档 ${agEconomy.downgraded} 次）',
+              value: agEconomy.enabled,
+              onChanged: (v) => unawaited(ref.read(antigravityEconomyProvider.notifier).setEnabled(v)),
+            ),
+          ],
+        ),
         SettingsSection(
           title: '智能省流策略',
           children: [

@@ -29,6 +29,7 @@ import 'eva_memory_page.dart';
 import 'eva_router_page.dart';
 import 'eva_theme.dart';
 import 'eva_visuals.dart';
+import '../digital_human/digital_human_page.dart';
 
 Future<Directory> _evaCustomMediaDir() async {
   final base = await getApplicationSupportDirectory();
@@ -533,6 +534,13 @@ class _EvaCommandDrawerState extends ConsumerState<EvaCommandDrawer> {
                   subtitle: '工具插件 · 技能 · 原生插件总入口',
                   tokens: tokens,
                   onTap: () => _push(context, const PluginsScreen()),
+                ),
+                _DrawerTile(
+                  icon: Icons.face_retouching_natural,
+                  title: '真人数字人',
+                  subtitle: '系统悬浮窗 · 立绘 + 蓝紫光环 · 小窗 / 大卡',
+                  tokens: tokens,
+                  onTap: () => _push(context, const DigitalHumanPage()),
                 ),
                 _DrawerTile(
                   icon: Icons.settings_outlined,

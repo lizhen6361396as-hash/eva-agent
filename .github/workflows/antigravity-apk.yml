@@ -80,6 +80,8 @@ jobs:
             lib/state/launch_screen_state.dart \
             lib/state/update_state.dart \
             lib/ui/eva/ \
+            lib/digital_human/ \
+            lib/ui/digital_human/ \
             lib/ui/chat/chat_screen.dart \
             lib/ui/chat/agent_chat_screen.dart \
             lib/ui/chat/agent/agent_empty_state.dart \
@@ -97,11 +99,13 @@ jobs:
             lib/ui/theme/app_theme.dart \
             lib/update/update_config.dart
           flutter test \
+            test/eva/antigravity_economy_test.dart \
             test/eva/eva_pack_test.dart \
             test/eva/eva_memory_and_router_test.dart \
             test/eva/eva_splash_catalog_test.dart \
             test/eva/eva_splash_adopt_test.dart \
             test/eva/eva_terminal_model_icon_test.dart \
+            test/digital_human/digital_human_models_test.dart \
             test/media/chat_title_shown_test.dart \
             test/update/mirror_config_test.dart \
             test/update/update_launch_check_test.dart \
